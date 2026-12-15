@@ -33,6 +33,7 @@ export const A_PAGE: AdminPage = {
     turns: 76,
   },
   models: {
+    calf: "deepseek-flash",
     judge: "claude-haiku-5-5",
     maker: "claude-haiku-5-5",
     mind: "claude-haiku-5-5",

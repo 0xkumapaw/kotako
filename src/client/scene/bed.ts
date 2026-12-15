@@ -62,18 +62,30 @@ const HELD: readonly BedRing[] = [
 ];
 
 /**
+ * How far the middle of the bed is pressed down, in metres, where Kotako
+ * has lain on it night after night: by at most nine centimetres at the
+ * middle, and not at all at the rim, which stays plump.
+ */
+export const dent = (reach: number, worn: number): number =>
+  0.09 * worn * Math.max(0, 1 - reach / 0.72);
+
+/**
  * How high the cushion holds Kotako off the ground, at a distance from its
  * middle in metres: nothing out on the ground, a step up over its edge, and
- * then its own top, less how far a capybara sinks into it.
+ * then its own top, less how far an octopus sinks into it and how far it
+ * is pressed down with wear.
  */
-export const bedLiftAt = (distance: number): number => {
+export const bedLiftAt = (distance: number, worn = 0): number => {
   const reach = distance / BED_RADIUS;
 
   for (const [index, [outer, lift]] of HELD.entries()) {
     const next = HELD[index + 1];
 
     if (next && reach <= outer && reach >= next[0]) {
-      return mix(lift, next[1], (outer - reach) / (outer - next[0]));
+      return (
+        mix(lift, next[1], (outer - reach) / (outer - next[0])) -
+        dent(reach, worn)
+      );
     }
   }
 

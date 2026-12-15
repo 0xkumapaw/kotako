@@ -2,21 +2,33 @@ import {
   AtSign,
   Fish,
   Hammer,
+  House,
+  Mail,
   MessageCircle,
+  Music,
   Search,
   Send,
   Share,
+  Stamp,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useState } from "react";
 
+import { CALF_NAME } from "../../world/calf.ts";
 import { formatClock } from "../../world/clock.ts";
 import { describeMood } from "../../world/describe.ts";
 import { nameOf } from "../../world/landmarks.ts";
-import type { DiaryEntry, DiaryPage, Errand } from "../../world/pages.ts";
+import { RESIDENTS } from "../../world/pages.ts";
+import type {
+  DiaryEntry,
+  DiaryPage,
+  Errand,
+  Resident,
+} from "../../world/pages.ts";
 import { PARTS, PART_LABELS, partOf } from "../diary/parts.ts";
 import type { Part } from "../diary/parts.ts";
 import { describeDay } from "../diary/words.ts";
+import { RESIDENT_NAMES } from "../hud/who.tsx";
 import { usePage } from "../live/use-page.ts";
 import { lineOf } from "../postcard/line.ts";
 import type { CardLine } from "../postcard/line.ts";
@@ -24,6 +36,7 @@ import { Postcard } from "../postcard/postcard.tsx";
 import { Note } from "../shell.tsx";
 import { Source } from "../source.tsx";
 import { Intro, SMALL } from "./page.tsx";
+import type { PageProps } from "./page.tsx";
 import dropoff from "./stamps/dropoff.webp?url";
 
 /** How often today's page asks for what is new, in real milliseconds. */
@@ -31,11 +44,16 @@ const REFRESH_MS = 15_000;
 
 /**
  * What came of an idea is marked, so that it is found among the rest, and
- * so is what was written to Kotako on X and what Kotako wrote there.
+ * so is what was written to Kotako on X and what Kotako wrote there, a
+ * letter to Kotako and a letter Kotako wrote.
  */
 const MARKS: ReadonlyMap<DiaryEntry["kind"], LucideIcon> = new Map([
+  ["arranged", House],
+  ["calf", Music],
   ["fish", Fish],
+  ["letter", Mail],
   ["made", Hammer],
+  ["mailed", Stamp],
   ["mention", AtSign],
   ["posted", Send],
   ["read", Search],
@@ -129,8 +147,8 @@ interface EntryProps {
   entry: DiaryEntry;
   /** The day of Kotako's life the entry is from. */
   day: number;
-  /** Opens a postcard of a line of Kotako's. */
-  onCard: (line: CardLine) => void;
+  /** Opens a postcard of a line of Kotako's. Null in the calf's diary. */
+  onCard: ((line: CardLine) => void) | null;
 }
 
 /**
@@ -138,7 +156,7 @@ interface EntryProps {
  * and after a line of Kotako's own the way to a postcard of it.
  */
 const Entry = ({ entry, day, onCard }: EntryProps) => {
-  const line = lineOf(entry, day);
+  const line = onCard === null ? null : lineOf(entry, day);
 
   return (
     <li
@@ -165,10 +183,44 @@ const Entry = ({ entry, day, onCard }: EntryProps) => {
       ) : (
         <Happened entry={entry} />
       )}
-      {line === null ? null : <CardKey line={line} onCard={onCard} />}
+      {line === null || onCard === null ? null : (
+        <CardKey line={line} onCard={onCard} />
+      )}
     </li>
   );
 };
+
+/** The outside of a switch with two sides, and one side of it. */
+const SWITCH =
+  "border-ink flex w-fit rounded-[0.5rem_0.9rem_0.6rem_1rem] border-2 p-0.5";
+
+const SIDE =
+  "text-ink/70 hover:text-ink aria-pressed:bg-ink aria-pressed:text-foam rounded-[0.35rem_0.7rem_0.4rem_0.8rem] px-3.5 py-0.5 text-base/7 font-bold sm:text-sm/6";
+
+interface WhoseProps {
+  /** Whose diary is open. */
+  who: Resident;
+  onWho: (who: Resident) => void;
+}
+
+/** Whose diary it is, as a switch with two sides: Kotako's, or the calf's. */
+const Whose = ({ who, onWho }: WhoseProps) => (
+  <div className={SWITCH} data-switch="whose">
+    {RESIDENTS.map((each) => (
+      <button
+        aria-pressed={each === who}
+        className={SIDE}
+        key={each}
+        onClick={() => {
+          onWho(each);
+        }}
+        type="button"
+      >
+        {RESIDENT_NAMES[each]}
+      </button>
+    ))}
+  </div>
+);
 
 interface PartsProps {
   /** The part that is showing. */
@@ -181,11 +233,11 @@ interface PartsProps {
  * Kotako's mind, and everything that happened.
  */
 const Parts = ({ part, onPart }: PartsProps) => (
-  <div className="border-ink mt-2 flex w-fit rounded-[0.5rem_0.9rem_0.6rem_1rem] border-2 p-0.5">
+  <div className={`${SWITCH} mt-2`} data-switch="part">
     {PARTS.map((each) => (
       <button
         aria-pressed={each === part}
-        className="text-ink/70 hover:text-ink aria-pressed:bg-ink aria-pressed:text-foam rounded-[0.35rem_0.7rem_0.4rem_0.8rem] px-3.5 py-0.5 text-base/7 font-bold sm:text-sm/6"
+        className={SIDE}
         key={each}
         onClick={() => {
           onPart(each);
@@ -209,7 +261,7 @@ interface DayProps {
   part: Part;
   /** The day of Kotako's life these are from. */
   day: number;
-  onCard: (line: CardLine) => void;
+  onCard: ((line: CardLine) => void) | null;
 }
 
 /** One part of a day, newest first. */
@@ -299,28 +351,52 @@ const Today = ({ onDay }: TodayProps) => (
   </button>
 );
 
+/** Where a day of someone's diary is asked for. */
+export const diaryUrl = (who: Resident, day: number | null): string => {
+  const asked = [
+    ...(day === null ? [] : [`day=${day}`]),
+    ...(who === "calf" ? ["who=calf"] : []),
+  ];
+
+  return asked.length === 0 ? "/api/diary" : `/api/diary?${asked.join("&")}`;
+};
+
 /**
  * What Kotako thought and what happened, a day at a time, and kept apart:
  * the thoughts show first, and the events are a tab away. A line of
- * Kotako's own can be made into a postcard.
+ * Kotako's own can be made into a postcard. The whale's calf has a diary
+ * of the same make, a switch away, and the page opens at whichever of the
+ * two the reef is following.
  */
-export const Diary = () => {
+export const Diary = ({ who: following }: Pick<PageProps, "who">) => {
+  const [who, setWho] = useState<Resident>(following);
   const [asked, setAsked] = useState<number | null>(null);
   const [part, setPart] = useState<Part>("thoughts");
   const [card, setCard] = useState<CardLine | null>(null);
 
   const loaded = usePage<DiaryPage>(
-    asked === null ? "/api/diary" : `/api/diary?day=${asked}`,
+    diaryUrl(who, asked),
     asked === null ? REFRESH_MS : null
   );
 
   return (
     <>
       <Intro stamp={dropoff}>
-        What Kotako thought, in Kotako&rsquo;s own words, with what it looked up
-        and made. What happened around it is kept apart. The newest is at the
-        top.
+        {who === "calf" ? (
+          <>
+            What {CALF_NAME} the whale&rsquo;s calf thought, in its own words,
+            day by Kotako&rsquo;s day. What happened to it is kept apart. The
+            newest is at the top.
+          </>
+        ) : (
+          <>
+            What Kotako thought, in Kotako&rsquo;s own words, with what it
+            looked up and made. What happened around it is kept apart. The
+            newest is at the top.
+          </>
+        )}
       </Intro>
+      <Whose onWho={setWho} who={who} />
       {loaded.status === "loading" ? (
         <Note>Opening the diary&hellip;</Note>
       ) : null}
@@ -344,7 +420,7 @@ export const Diary = () => {
           <Day
             day={loaded.data.day}
             entries={loaded.data.entries}
-            onCard={setCard}
+            onCard={who === "calf" ? null : setCard}
             part={part}
           />
         </div>

@@ -270,8 +270,11 @@ export interface Ground {
   triangles: readonly Triangle[];
   /** How high the ground is at a spot, in metres, on the mesh itself. */
   heightAt: (x: number, z: number) => number;
-  /** How high Kotako stands at a spot: on the ground, the spur or the bed. */
-  standingAt: (x: number, z: number) => number;
+  /**
+   * How high Kotako stands at a spot: on the ground, the spur or the bed,
+   * which is pressed down as far as it is worn.
+   */
+  standingAt: (x: number, z: number, worn?: number) => number;
 }
 
 const cornerAt = (column: number, row: number): Corner => {
@@ -403,7 +406,7 @@ export const createGround = (): Ground => {
 
   return {
     heightAt: meshHeightAt,
-    standingAt: (x, z) => {
+    standingAt: (x, z, worn) => {
       const height = meshHeightAt(x, z);
       const point = toMap(x, z);
 
@@ -417,7 +420,7 @@ export const createGround = (): Ground => {
         return Math.max(height, mix(floor, height, off / FLOOR_STEP));
       }
 
-      const lift = bedLiftAt(Math.hypot(x - bed.x, z - bed.z));
+      const lift = bedLiftAt(Math.hypot(x - bed.x, z - bed.z), worn);
 
       return lift > 0 ? Math.max(height, bedLies + lift) : height;
     },

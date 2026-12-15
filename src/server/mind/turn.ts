@@ -54,6 +54,8 @@ export interface FollowOptions {
    * work on it. From here on the turn is being paid for.
    */
   onBegun?: () => void;
+  /** Told each time the agent says something, its answer included. */
+  onSaid?: () => void;
 }
 
 interface Progress {
@@ -98,6 +100,12 @@ const finish = (
   };
 };
 
+type Said = Extract<SessionEvent, { type: "agent.message" }>["content"];
+
+/** The words of something the agent said. */
+export const spoken = (content: Said): string =>
+  content.map((block) => (block.type === "text" ? block.text : "")).join("");
+
 /** Whether an event is something the agent or one of its tools did. */
 const isWork = (type: string): boolean =>
   type.startsWith("agent.") || type.startsWith("span.");
@@ -135,11 +143,8 @@ const step = (
     }
 
     case "agent.message": {
-      progress.said.push(
-        event.content
-          .map((block) => (block.type === "text" ? block.text : ""))
-          .join("")
-      );
+      progress.said.push(spoken(event.content));
+      options.onSaid?.();
 
       return null;
     }

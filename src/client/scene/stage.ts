@@ -19,12 +19,24 @@ import {
 import type { BufferGeometry, Material } from "three";
 
 import type { GiftOnMap } from "../../world/gifts.ts";
+import { FIRST_HOME, wear } from "../../world/home.ts";
+import type { Displayed, Room } from "../../world/home.ts";
 import type { Point } from "../../world/map.ts";
+import type { Resident } from "../../world/pages.ts";
+import type { ViewerState } from "../../world/viewer.ts";
 import type { Weather } from "../../world/weather.ts";
 import type { Year } from "../../world/year.ts";
 import { createAdrift } from "./adrift.ts";
 import { createAnimals } from "./animals.ts";
-import { createRig, fieldFor, sideAt, sideBehind } from "./camera.ts";
+import {
+  CALF_BACK,
+  createRig,
+  fieldFor,
+  sideAt,
+  sideBehind,
+  sideFacing,
+  sideOver,
+} from "./camera.ts";
 import type { Framing, Rig, Subject } from "./camera.ts";
 import { createCaustics } from "./caustics.ts";
 import { createClouds } from "./clouds.ts";
@@ -37,7 +49,7 @@ import { TIDE_REACH, createGround } from "./ground.ts";
 import type { Ear } from "./hearing.ts";
 import { METRES_PER_UNIT, toGround, toMap } from "./island.ts";
 import { createKotako } from "./kotako.ts";
-import { hauntWatchedFrom } from "./layout.ts";
+import { SHED, TARP, hauntWatchedFrom } from "./layout.ts";
 import { createLife } from "./life.ts";
 import { lightAt, shaftsAt, underWater } from "./light.ts";
 import type { Light, MoonFace } from "./light.ts";
@@ -58,6 +70,7 @@ import { buildTerrain } from "./terrain.ts";
 import { createVisitors } from "./visitors.ts";
 import type { Ridden, VisitorView } from "./visitors.ts";
 import { createWhales } from "./whale.ts";
+import type { CalfPose, Whale } from "./whale.ts";
 import { createWind } from "./wind.ts";
 
 /**
@@ -85,12 +98,30 @@ export interface View {
   ferry: Ferry | null;
   /** What visitors have left that is on the island now. */
   gifts: readonly GiftOnMap[];
+  /** What Kotako has set out in the Den and the Wreck. */
+  display: readonly Displayed[] | undefined;
+  /** How the Den is kept. */
+  home: ViewerState["home"];
+  /** What shows of the things on top in the chest. */
+  chest: ViewerState["chest"];
+  /** The room a visitor is looking round, or null to follow Kotako. */
+  room: Room | null;
   /** How high the tide is, from -1 at the lowest there is to 1 at the highest. */
   tide: number;
   /** The moon as it is tonight. */
   moon: MoonFace;
   /** The fish visitors swim as, where there are any. */
   visitors?: VisitorView;
+  /**
+   * Where the whale's calf is among its waters, and what it is at. Left
+   * out, it is at its mother's side.
+   */
+  calf?: CalfPose;
+  /**
+   * Whom the camera follows and whose thoughts are hung in the water: Kotako
+   * unless it is the calf.
+   */
+  follows?: Resident;
   /**
    * Whether the visitor's system asks for less motion. What is alive moves
    * all the same, since that is what there is to see, and a Kotako that
@@ -143,9 +174,17 @@ export interface Stage {
   render: (view: View, seconds: number, elapsed: number) => void;
   /** The camera, for a visitor to move. */
   rig: Rig;
+  /**
+   * The id of the thing set out that is at a spot in the picture, given as
+   * how far across and down it is, from 0 to 1, if nothing stands before it.
+   */
+  pieceAt: (x: number, y: number) => number | null;
   /** Where a point on the map showed in the last frame drawn. */
   see: (point: Point, lift?: number) => Seen;
-  /** Where the air just over Kotako's head showed in the last frame drawn. */
+  /**
+   * Where the water just over the head of whoever is followed showed in the
+   * last frame drawn: Kotako's, or the calf's.
+   */
   overhead: () => Seen;
   /**
    * What is at a spot in the picture, given as how far across and down it
@@ -182,6 +221,9 @@ const MOVE_RATE = 7;
 /** Where a thought is hung: this far ahead of Kotako's middle, and this high. */
 const HEAD_AHEAD = 0.34;
 const HEAD_CLEAR = 1.18;
+
+/** How high over the calf's middle a thought of its is hung, in metres. */
+const CALF_CLEAR = 1.5;
 
 /** How far off the water starts to hide things, and where it hides them. */
 const HAZE_FROM = 8;
@@ -228,6 +270,25 @@ const TURN_RATE = 5;
 /** How far ahead and behind the ground is felt for its slope, in metres. */
 const SLOPE_REACH = 0.4;
 
+/**
+ * A room looked round: how much wider than its roof the picture takes in,
+ * in metres, how near and how far the camera may stand as a share of that
+ * and in metres, and how far over the floor it looks.
+ */
+const ROOM_MARGIN = 0.55;
+const ROOM_NEAREST = 1.4;
+const ROOM_FURTHEST = 18;
+const ROOM_LIFT = 0.19;
+
+/**
+ * Which side of Kotako the camera stands on: beside it, or over its shoulder
+ * while it is stood writing to the whale's calf.
+ */
+const sideOf = ({ at, heading, kind, stance }: Staged): number =>
+  kind === "with_calf" && stance !== "walking"
+    ? sideOver(at, heading)
+    : sideAt(at, heading, stance === "walking");
+
 /** How far ahead of Kotako the animals Kotako is sat watching are, in metres. */
 const watchedAhead = (staged: Staged, tide: number): number => {
   const watched =
@@ -265,7 +326,9 @@ export const createStage = (
   scene.fog = haze;
 
   const camera = new PerspectiveCamera(fieldFor(1), 1, 0.3, 6000);
-  const rig = createRig();
+  let rig = createRig();
+  // The room a visitor is looking round, as it was last framed.
+  let visiting: Room | null = null;
 
   const ground = createGround();
   // No cloud is drawn from down here. They are kept for the shade they
@@ -419,6 +482,7 @@ export const createStage = (
   const seen = new Vector3();
 
   const sizing = createSizing();
+  const viewport = { covered: 0, height: 0, width: 0 };
 
   /** Makes the picture afresh for a size, which empties the canvas. */
   const remake = (width: number, height: number): void => {
@@ -447,6 +511,8 @@ export const createStage = (
       return;
     }
 
+    viewport.width = width;
+    viewport.height = height;
     camera.aspect = width / height;
     camera.fov = fieldFor(camera.aspect);
     camera.updateProjectionMatrix();
@@ -491,7 +557,8 @@ export const createStage = (
 
   const placeKotako = (view: View, seconds: number, elapsed: number): void => {
     const spot = toGround(view.kotako.at);
-    const y = ground.standingAt(spot.x, spot.z);
+    const worn = wear(view.home ?? FIRST_HOME);
+    const y = ground.standingAt(spot.x, spot.z, worn);
     // The scene turns the other way round the upright from the map.
     const wanted = -view.kotako.heading;
     heading =
@@ -501,12 +568,14 @@ export const createStage = (
 
     const ahead = ground.standingAt(
       spot.x + Math.cos(heading) * SLOPE_REACH,
-      spot.z - Math.sin(heading) * SLOPE_REACH
+      spot.z - Math.sin(heading) * SLOPE_REACH,
+      worn
     );
 
     const behind = ground.standingAt(
       spot.x - Math.cos(heading) * SLOPE_REACH,
-      spot.z + Math.sin(heading) * SLOPE_REACH
+      spot.z + Math.sin(heading) * SLOPE_REACH,
+      worn
     );
 
     kotako.group.position.set(spot.x, y, spot.z);
@@ -525,7 +594,14 @@ export const createStage = (
     );
   };
 
-  /** What the camera follows: Kotako, or the viewer's own fish it rides behind. */
+  // The calf as it was last drawn, and whether it is the one followed.
+  let calf: Whale | null = null;
+  let followed = false;
+
+  /**
+   * What the camera follows: Kotako, the whale's calf, or the viewer's own
+   * fish it rides behind.
+   */
   const subjectOf = (view: View, ridden: Ridden | null): Subject => {
     if (view.visitors?.riding === true && ridden !== null) {
       return {
@@ -539,16 +615,25 @@ export const createStage = (
       };
     }
 
+    if (followed && calf !== null) {
+      return {
+        back: CALF_BACK,
+        heading: calf.heading,
+        kept: view.calm,
+        side: sideFacing(calf.heading, calf.at),
+        x: calf.at[0],
+        y: calf.at[1],
+        z: calf.at[2],
+      };
+    }
+
     const at = kotako.group.position;
 
     return {
       ahead: watchedAhead(view.kotako, view.tide),
       heading: view.kotako.heading,
-      side: sideAt(
-        view.kotako.at,
-        view.kotako.heading,
-        view.kotako.stance === "walking"
-      ),
+      picture: viewport,
+      side: sideOf(view.kotako),
       kept: view.calm,
       x: at.x,
       y: at.y,
@@ -556,9 +641,48 @@ export const createStage = (
     };
   };
 
+  /**
+   * The front of the Den or the Wreck, framed with a little room either
+   * side even on a phone. A fresh rig is started for it, so that a look
+   * round never moves the camera that follows Kotako.
+   */
+  const roomOf = (view: View): Subject | null => {
+    if (visiting !== view.room) {
+      visiting = view.room;
+
+      if (visiting === null) {
+        rig = createRig();
+      } else {
+        const roof = visiting === "den" ? TARP : SHED;
+        const span = roof.width * METRES_PER_UNIT + ROOM_MARGIN;
+
+        const across =
+          2 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+
+        const distance = (roof.depth * METRES_PER_UNIT) / 2 + span / across;
+        rig = createRig(clamp(distance, span * ROOM_NEAREST, ROOM_FURTHEST));
+        rig.hold();
+      }
+    }
+
+    if (visiting === null) {
+      return null;
+    }
+
+    const roof = visiting === "den" ? TARP : SHED;
+    const centre = toGround(roof.at);
+
+    return {
+      side: Math.atan2(roof.front.y, roof.front.x),
+      x: centre.x,
+      y: ground.heightAt(centre.x, centre.z) + ROOM_LIFT,
+      z: centre.z,
+    };
+  };
+
   const frame = (view: View, elapsed: number, ridden: Ridden | null): void => {
     const framing = rig.frame(
-      subjectOf(view, ridden),
+      roomOf(view) ?? subjectOf(view, ridden),
       elapsed,
       ground.heightAt,
       view.tide * TIDE_REACH
@@ -583,20 +707,20 @@ export const createStage = (
     shade.updateProjectionMatrix();
   };
 
-  // How much room is wanted down the right, and how much has been made.
+  // How much room is wanted down the right.
   let room = 0;
-  let made = 0;
 
   /**
    * Moves the picture over by half the room wanted, so that what was in the
    * middle is in the middle of what is left. Nothing changes size.
    */
   const moveOver = (elapsed: number): void => {
-    const gap = room - made;
-    made =
-      Math.abs(gap) < 0.5 ? room : made + gap * approach(MOVE_RATE, elapsed);
+    const { covered, height, width } = viewport;
+    const gap = room - covered;
+    viewport.covered =
+      Math.abs(gap) < 0.5 ? room : covered + gap * approach(MOVE_RATE, elapsed);
 
-    if (made === 0) {
+    if (viewport.covered === 0 || height === 0) {
       if (camera.view?.enabled) {
         camera.clearViewOffset();
       }
@@ -604,9 +728,7 @@ export const createStage = (
       return;
     }
 
-    const width = canvas.clientWidth;
-    const height = canvas.clientHeight;
-    camera.setViewOffset(width, height, made / 2, 0, width, height);
+    camera.setViewOffset(width, height, viewport.covered / 2, 0, width, height);
   };
 
   /** Puts the world, as it has been set out, on the screen. */
@@ -625,6 +747,7 @@ export const createStage = (
   return {
     dispose: () => {
       visitors.dispose();
+      life.dispose();
       clouds.dispose();
       critters.dispose();
       adrift.dispose();
@@ -650,6 +773,9 @@ export const createStage = (
         : null;
 
       visitors.group.visible = view.visitors !== undefined;
+      // The calf is set down before the camera is, which may be following it.
+      calf = whales.update(seconds, view.hour, view.calf);
+      followed = view.follows === "calf";
       frame(view, elapsed, ridden);
       const now = light(view, seconds);
 
@@ -706,10 +832,9 @@ export const createStage = (
         seconds,
         clearingsFor(kotako.group.position.toArray(), camera.position.toArray())
       );
-      whales.update(seconds, view.hour);
 
       wind.update(view.weather, seconds, elapsed, view.calm);
-      life.update(view, seconds);
+      life.update({ ...view, display: view.display ?? [] }, seconds);
       last = {
         heat: view.calm ? 0 : WAVER,
         seconds,
@@ -720,7 +845,11 @@ export const createStage = (
       draw(last);
     },
     overhead: () => {
-      kotako.group.localToWorld(seen.set(HEAD_AHEAD, HEAD_CLEAR, 0));
+      if (followed && calf !== null) {
+        seen.set(calf.at[0], calf.at[1] + CALF_CLEAR, calf.at[2]);
+      } else {
+        kotako.group.localToWorld(seen.set(HEAD_AHEAD, HEAD_CLEAR, 0));
+      }
 
       return inPicture();
     },
@@ -750,7 +879,33 @@ export const createStage = (
     resize: () => {
       sizing.changed(clock());
     },
-    rig,
+    get rig() {
+      return rig;
+    },
+    pieceAt: (x, y) => {
+      tappedAt.set(x * 2 - 1, 1 - y * 2);
+      tapped.setFromCamera(tappedAt, camera);
+      tapped.far = Number.POSITIVE_INFINITY;
+      const hit = life.hit(tapped);
+
+      if (!hit) {
+        return null;
+      }
+
+      // Only what can be seen: not a thing behind a rock or behind Kotako.
+      tapped.far = hit.distance;
+
+      const before = tapped.intersectObjects([
+        terrain,
+        things,
+        growth,
+        kotako.group,
+      ]);
+
+      tapped.far = Number.POSITIVE_INFINITY;
+
+      return before.length === 0 ? hit.id : null;
+    },
     sharpen: (sharpness) => {
       if (sharpness !== sharpest) {
         sharpest = sharpness;

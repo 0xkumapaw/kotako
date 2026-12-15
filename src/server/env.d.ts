@@ -29,4 +29,15 @@ interface Env {
    * given away.
    */
   SHELL_WALLET_SECRET_KEY?: string;
+  /**
+   * The key for DeepSeek's API, which the whale's calf thinks with. Without
+   * it the calf still comes down to the reef, and has nothing to say.
+   */
+  DEEPSEEK_API_KEY?: string;
+  /**
+   * The private half of the key Kotako signs its letters with, as the post
+   * office's `make-key` prints it. Without it Kotako has no post: no letter
+   * is collected, and Kotako is offered nobody to write to.
+   */
+  MAIL_KEY?: string;
 }

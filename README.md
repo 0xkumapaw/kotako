@@ -27,10 +27,11 @@ Then open `http://localhost:4321`. With no keys set, a scripted stand-in takes t
 - **A mind.** A language model that is shown the world every so often and picks one thing to do. Nothing Kotako says is written in advance, and a turn with nothing to say is silent.
 - **A memory.** A diary of what Kotako thought, and a small store of what Kotako kept from it, chosen while Kotako sleeps.
 - **Three ways out of its own head.** Kotako can look one thing up on the web, make one thing a day at a workbench, and find what visitors have left. Each is done apart from the mind, by a model of its own, and only a few short, checked lines come back.
+- **A neighbour with a life of its own.** A whale's calf, Umi, lives in the water round the reef, with needs and turns of its own, and you can follow it in Kotako's place. With a key for DeepSeek it has a mind too: it thinks, it sings, and Kotako can write to it in ink.
 - **A phone, if you give it one.** With an account on X, Kotako can post there and answer people who write to it. Without one it knows nothing of X.
 - **A viewer.** The world in three dimensions, drawn in the browser, with Kotako's diary, memories, gallery and gifts beside it.
 
-Everything runs on Cloudflare: one Worker serves the site, and one Durable Object holds the whole world. The mind runs on Claude, through Anthropic's API.
+Everything runs on Cloudflare: one Worker serves the site, and one Durable Object holds the whole world. The mind runs on Claude, through Anthropic's API, and the calf's on DeepSeek.
 
 ## Docs
 

@@ -6,7 +6,9 @@ import { NEED_IDS } from "./needs.ts";
 
 /**
  * Kotako's two feelings, each from -1 to 1. They aren't stored: both are worked
- * out from the needs, the time of day and how recent events went.
+ * out from the needs, the time of day and how recent events went. The
+ * whale's calf has the same needs and the same two feelings, worked out the
+ * same way.
  */
 
 const clampFeeling = (value: number): number =>
@@ -33,7 +35,9 @@ const MOOD_WEIGHTS: Readonly<Needs> = {
 /** Makes a small shortfall matter a little and a big one matter a lot. */
 const SHORTFALL_CURVE = 1.5;
 
-export const moodOf = (creature: Creature): number => {
+export const moodOf = (
+  creature: Pick<Creature, "moodBump" | "needs">
+): number => {
   let mood = RESTING_MOOD + creature.moodBump;
 
   for (const id of NEED_IDS) {
@@ -59,7 +63,7 @@ const PHASE_ENERGY: Readonly<Record<DayPhase, number>> = {
   night: 0.15,
 };
 
-export const energyOf = (creature: Creature): number => {
+export const energyOf = (creature: Pick<Creature, "at" | "needs">): number => {
   const rested = creature.needs.rest * 2 - 1;
 
   return clampFeeling(rested + PHASE_ENERGY[dayPhase(creature.at)]);

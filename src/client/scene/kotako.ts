@@ -325,6 +325,16 @@ const restingFor = (kind: ActivityKind, seconds: number): Partial<Pose> => {
       };
     }
 
+    case "writing": {
+      // Bent low over a letter on the sand by the block, an arm's tip
+      // working the ink across it, and a look up now and then for a word.
+      return {
+        headPitch: -0.14 + 0.2 * nowAndThen(seconds, 9, 1.5),
+        headTilt: 0.08 * wave(seconds, 0.09),
+        reach: 0.6 + 0.12 * wave(seconds, 1.3),
+      };
+    }
+
     case "browsing": {
       return {
         headPitch: 0.06,
@@ -375,6 +385,7 @@ const restingFor = (kind: ActivityKind, seconds: number): Partial<Pose> => {
       return { headPitch: 0.14, headYaw: 0.3 * lookAbout(seconds, 0.05) };
     }
 
+    case "with_calf":
     case "greet": {
       return {
         hail: 1,

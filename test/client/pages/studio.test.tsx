@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, spyOn } from "bun:test";
 
 import type { Studio as StudioPage } from "../../../src/client/pages/studio.tsx";
 import { FACE_NAMES } from "../../../src/client/scene/face.ts";
+import { CALF_USE, WATER_IDS, swimSeconds } from "../../../src/world/calf.ts";
 import { MINUTE, SECOND, formatClock } from "../../../src/world/clock.ts";
 import { DOORSTEP_PLACE, waitingIn } from "../../../src/world/gifts.ts";
 import {
@@ -427,6 +428,24 @@ describe("what the studio's address asks for", () => {
     );
   });
 
+  it("can set a thing out on each spot and wear the Den without asking a running Kotako", async () => {
+    const { state } = await open("?display=on&place=den");
+    const plain = await open("?place=den");
+
+    expect(
+      state.display?.map(({ spot, mount }) => `${spot} ${mount}`)
+    ).toStrictEqual([
+      "bedside stand",
+      "mouth weed",
+      "bench wedge",
+      "stern prop",
+    ]);
+    expect(state.home?.rests).toBe(100);
+    expect(state.chest).toHaveLength(2);
+    expect(plain.state.display).toStrictEqual([]);
+    expect(plain.state.chest).toStrictEqual([]);
+  });
+
   it("is a face for Kotako to wear, whatever it is doing", async () => {
     const asked = await open("?face=grumpy&doing=play");
     const own = await open("?face=own");
@@ -459,6 +478,92 @@ describe("what the studio's address asks for", () => {
     expect(odd.month).toBe(plain.month);
     expect(odd.tier).toBe(plain.tier);
     expect(odd.face).toBe(plain.face);
+  });
+});
+
+describe("the whale's calf in the studio", () => {
+  it("is at its mother's side with nothing to do, and Kotako is the one followed, unless asked", async () => {
+    const { follows, state } = await open();
+
+    expect(follows).toBe("kotako");
+    expect(state.calf?.calf.doing).toStrictEqual({
+      endsAt: null,
+      kind: "idle",
+      startedAt: state.creature.at,
+      water: "mother",
+    });
+    expect([state.calf?.said, state.calf?.thought]).toStrictEqual([null, null]);
+  });
+
+  it("is down at the edge to be written to, when Kotako is writing to it", async () => {
+    const { state } = await open("?doing=with_calf&place=dropoff");
+
+    expect(state.calf?.calf.doing.water).toBe("edge");
+  });
+
+  it("is in the water asked for, and followed when that is asked", async () => {
+    const { follows, state } = await open("?water=deep&follow=calf");
+
+    expect(follows).toBe("calf");
+    expect(state.calf?.calf.doing).toMatchObject({
+      kind: "idle",
+      water: "deep",
+    });
+  });
+
+  it("is on a swim from one water to another, for as long as that takes", async () => {
+    const { state } = await open("?calf=swimming&water=surface&waterTo=deep");
+    const doing = state.calf?.calf.doing;
+    const start = state.creature.at;
+
+    expect(doing).toStrictEqual({
+      endsAt: start + swimSeconds("surface", "deep") * SECOND,
+      kind: "swimming",
+      startedAt: start,
+      to: "deep",
+      water: "surface",
+    });
+  });
+
+  it("does a thing in the water it is done in, whichever was asked for, and sleeps by its mother", async () => {
+    const diving = await open("?calf=dive&water=edge");
+    const asleep = await open("?calf=sleeping&water=edge");
+    const start = diving.state.creature.at;
+
+    expect(diving.state.calf?.calf.doing).toStrictEqual({
+      endsAt: start + 20 * MINUTE,
+      kind: "dive",
+      startedAt: start,
+      water: CALF_USE.dive.water,
+    });
+    expect(asleep.state.calf?.calf.doing).toMatchObject({
+      kind: "sleeping",
+      water: "mother",
+    });
+  });
+
+  it("has what was asked to be thought and said over it when it is followed, as its own", async () => {
+    const { overhead } = await open(
+      "?follow=calf&thought=A+test+thought.&said=A+test+word."
+    );
+
+    const over = await draw(overhead);
+    const [, sung] = over.querySelectorAll("blockquote");
+
+    expect(sung?.className).toContain("italic");
+    expect(sung?.textContent).toContain("A test word.");
+  });
+
+  it("has its own controls, which show what the address asked for", async () => {
+    await open("?calf=play&water=surface&waterTo=deep&follow=calf");
+
+    expect(
+      ["Calf", "Calf in", "Calf swimming to", "Follow"].map(
+        (label) => control(label).value
+      )
+    ).toStrictEqual(["play", "surface", "deep", "calf"]);
+    expect(offeredBy("Calf in")).toStrictEqual([...WATER_IDS]);
+    expect(offeredBy("Follow")).toStrictEqual(["kotako", "calf"]);
   });
 });
 

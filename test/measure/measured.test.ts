@@ -52,6 +52,7 @@ const OUTSIDE: readonly Outside[] = [
     files: [
       "scripts/admin.ts",
       "scripts/finish-build.ts",
+      "scripts/mail-key.ts",
       "scripts/shell-wallet.ts",
       "scripts/spike.ts",
     ],

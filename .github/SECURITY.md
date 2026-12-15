@@ -17,6 +17,7 @@ In scope: the Worker and its Durable Object, the gift form and everything it che
 If you run a Kotako of your own and one of its secrets gets out:
 
 - **The key for Claude's API:** revoke it in the Claude Console, then set a new one with `wrangler secret put ANTHROPIC_API_KEY`.
+- **The key for DeepSeek's API:** delete it on DeepSeek's platform, then set a new one with `wrangler secret put DEEPSEEK_API_KEY`. It is only the whale's calf that uses it.
 - **The admin secret:** set a new one with `wrangler secret put ADMIN_SECRET`. The old one stops working as soon as the new one is deployed.
 - **The Turnstile secret key:** rotate it in Cloudflare's dashboard, then set the new one with `wrangler secret put TURNSTILE_SECRET_KEY`.
 - **The alert webhook's address:** whoever has it can post to where word of trouble goes. Delete the webhook where it was made and make a new one, then set its address with `wrangler secret put ALERT_WEBHOOK_URL`.

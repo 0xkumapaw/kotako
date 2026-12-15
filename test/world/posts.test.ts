@@ -1,15 +1,19 @@
 import { describe, expect, it } from "bun:test";
 
-import { MINUTE } from "../../src/world/clock.ts";
+import { HOUR, MINUTE } from "../../src/world/clock.ts";
 import {
   CODE_LENGTH,
   POSTS_PER_DAY,
   POST_MAX_WEIGHT,
-  POST_REST_MS,
+  POST_REST_LEAST_MS,
+  POST_REST_MOST_MS,
+  postReadyAt,
+  postRest,
   REPLIES_PER_DAY,
   sameHandle,
   tidyHandle,
   tidyPost,
+  tidyReply,
   weighPost,
   withoutCodes,
 } from "../../src/world/posts.ts";
@@ -30,6 +34,12 @@ describe("how much a post weighs", () => {
 });
 
 describe("the words of a post", () => {
+  it("remove every calling sign before a name in a post or reply", () => {
+    const written = { ok: true, text: "Hello Sam and Mo!" } as const;
+    expect(tidyPost("Hello @@Sam and ＠@＠Mo!")).toStrictEqual(written);
+    expect(tidyReply("@Lee Hello @＠Sam and ＠＠Mo!")).toStrictEqual(written);
+  });
+
   it("go out on one line", () => {
     expect(tidyPost("  The tide\r\nis  out.\u0007 ")).toStrictEqual({
       ok: true,
@@ -166,9 +176,100 @@ describe("a name on X", () => {
 });
 
 describe("how much Kotako may write in a day", () => {
-  it("is a few posts with half an hour between them, and a great many more answers", () => {
+  it("is a few posts with an hour or two between them, and a great many more answers", () => {
     expect(POSTS_PER_DAY).toBe(24);
     expect(REPLIES_PER_DAY).toBe(100);
-    expect(POST_REST_MS).toBe(30 * MINUTE);
+    expect(POST_REST_LEAST_MS).toBe(HOUR);
+    expect(POST_REST_MOST_MS).toBe(2 * HOUR);
+  });
+});
+
+describe("the gap after a post", () => {
+  const posts = Array.from(
+    { length: 200 },
+    (_, index) => 1_797_000_000_000 + index * 37 * MINUTE
+  );
+
+  it("is from an hour to two", () => {
+    for (const at of posts) {
+      expect(postRest(at)).toBeGreaterThanOrEqual(HOUR);
+      expect(postRest(at)).toBeLessThan(2 * HOUR);
+    }
+  });
+
+  it("is the same however often it is asked", () => {
+    expect(posts.map(postRest)).toStrictEqual(posts.map(postRest));
+  });
+
+  it("is not the same after every post", () => {
+    const gaps = posts.map(postRest);
+
+    expect(new Set(gaps).size).toBeGreaterThan(100);
+    expect(Math.min(...gaps)).toBeLessThan(HOUR + 15 * MINUTE);
+    expect(Math.max(...gaps)).toBeGreaterThan(2 * HOUR - 15 * MINUTE);
+  });
+
+  it("says when the next post may go", () => {
+    expect(postReadyAt(null)).toBe(Number.NEGATIVE_INFINITY);
+    expect(postReadyAt(posts[0] ?? 0)).toBe(
+      (posts[0] ?? 0) + postRest(posts[0] ?? 0)
+    );
+  });
+});
+
+describe("the words of an answer", () => {
+  it("lose the names they open with, which is how an answer on X is addressed", () => {
+    const said = { ok: true, text: "What did you notice?" } as const;
+
+    for (const words of [
+      "@sam What did you notice?",
+      "@sam, What did you notice?",
+      "＠Mo_2: What did you notice?",
+      "@sam! What did you notice?",
+      " \n@sam\n@Mo_2 What did you notice?",
+    ]) {
+      expect(tidyReply(words)).toStrictEqual(said);
+    }
+  });
+
+  it("keep a name that is part of what is said, without its sign", () => {
+    expect(tidyReply("@sam's crab is back.")).toStrictEqual({
+      ok: true,
+      text: "sam's crab is back.",
+    });
+    expect(tidyReply("Was it @sam who left the shell?")).toStrictEqual({
+      ok: true,
+      text: "Was it sam who left the shell?",
+    });
+    // A name with no sign is a word like any other, and is Kotako's to say.
+    expect(tidyReply("Sam, what did you notice?")).toStrictEqual({
+      ok: true,
+      text: "Sam, what did you notice?",
+    });
+    // Nobody on X has a name this long, so it is not one.
+    expect(tidyReply("@abcdefghijklmnopq what is that?")).toStrictEqual({
+      ok: true,
+      text: "abcdefghijklmnopq what is that?",
+    });
+  });
+
+  it("are turned away if a name is all there is", () => {
+    for (const words of ["@sam", "@sam, ", "@sam @Mo_2!"]) {
+      expect(tidyReply(words)).toStrictEqual({ ok: false, why: "empty" });
+    }
+  });
+
+  it("are held to what a post is held to, once the names are gone", () => {
+    const most = "x".repeat(POST_MAX_WEIGHT);
+
+    expect(tidyReply(`@sam ${most}`)).toStrictEqual({ ok: true, text: most });
+    expect(tidyReply(`@sam ${most}x`)).toStrictEqual({
+      ok: false,
+      why: "long",
+    });
+    expect(tidyReply("@sam See example.com")).toStrictEqual({
+      ok: false,
+      why: "address",
+    });
   });
 });

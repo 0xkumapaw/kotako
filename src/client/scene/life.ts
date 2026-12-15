@@ -7,11 +7,16 @@ import {
   SRGBColorSpace,
   Sprite,
   SpriteMaterial,
+  TextureLoader,
 } from "three";
-import type { Material } from "three";
+import type { Material, Texture } from "three";
 
 import type { GiftOnMap } from "../../world/gifts.ts";
 import { waitingIn } from "../../world/gifts.ts";
+import type { Displayed } from "../../world/home.ts";
+import { FIRST_HOME } from "../../world/home.ts";
+import type { ViewerState } from "../../world/viewer.ts";
+import { createDen, createDisplay } from "./display.ts";
 import { buildFerry } from "./ferry.ts";
 import type { Ferry } from "./ferry.ts";
 import type { Ground } from "./ground.ts";
@@ -26,7 +31,8 @@ import type { Staged } from "./staging.ts";
 
 /**
  * The things on the reef that come and go: the turtle, what visitors have
- * left, the z's of a sleeper and the notes from the radio.
+ * left, what Kotako has set out and how the Den is kept, the z's of a
+ * sleeper and the notes from the radio.
  */
 
 export interface Living {
@@ -35,10 +41,19 @@ export interface Living {
   ferry: Ferry | null;
   /** What visitors have left that is on the island now. */
   gifts: readonly GiftOnMap[];
+  /** What Kotako has set out in the Den and the Wreck. */
+  display: readonly Displayed[];
+  /** How the Den is kept. */
+  home: ViewerState["home"];
+  /** What shows of the things on top in the chest. */
+  chest: ViewerState["chest"];
 }
 
 export interface Life {
+  /** The nearest thing set out that a ray meets, if any. */
+  hit: ReturnType<typeof createDisplay>["hit"];
   group: Group;
+  dispose: () => void;
   /** Moves everything on. */
   update: (living: Living, seconds: number) => void;
 }
@@ -277,7 +292,31 @@ export const createLife = (ground: Ground, matte: Material): Life => {
     stood.at[2]
   );
 
-  group.add(ferry, gifts, tag.sprite, ...floating);
+  const loader = new TextureLoader();
+
+  const load = (id: number): Texture => {
+    // The studio has no maker. Let it borrow the notebook's stamps.
+    if (import.meta.env.DEV && id < 0) {
+      const stamp =
+        id % 2 === 0
+          ? new URL("../panels/stamps/dropoff.webp", import.meta.url)
+          : new URL("../panels/stamps/kotako-portrait.webp", import.meta.url);
+
+      return loader.load(stamp.href);
+    }
+
+    return loader.load(`/api/gallery/${id}.png`);
+  };
+
+  const display = createDisplay(ground, matte, load);
+  const den = createDen(ground, matte, load);
+
+  group.add(ferry, gifts, tag.sprite, display.group, den.group, ...floating);
+
+  // A new snapshot can change the furnishings. Between snapshots the same
+  // weed and pictures stay up, even while the camera is moving.
+  let lastHome: Living["home"] | null = null;
+  let lastChest: Living["chest"];
 
   const moveFerry = (at: Ferry | null, seconds: number): void => {
     ferry.visible = at !== null;
@@ -348,7 +387,20 @@ export const createLife = (ground: Ground, matte: Material): Life => {
 
   return {
     group,
+    dispose: () => {
+      display.show([]);
+      den.dispose();
+    },
+    hit: display.hit,
     update: (living, seconds) => {
+      display.show(living.display);
+
+      if (lastHome !== living.home || lastChest !== living.chest) {
+        lastHome = living.home;
+        lastChest = living.chest;
+        den.show(lastHome ?? FIRST_HOME, lastChest);
+      }
+
       moveFerry(living.ferry, seconds);
       layGifts(living.gifts);
       floatGlyphs(living.kotako, seconds);

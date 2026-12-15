@@ -32,8 +32,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 
-# local agent settings
+# local agent settings, and the worktrees an agent works in
 .claude/settings.local.json
+.claude/worktrees/
 
 # results of the paid Agents API test
 .spike

@@ -2,15 +2,26 @@ import { useCallback, useMemo } from "react";
 
 import type { Activity, ActivityKind } from "../../world/activities.ts";
 import { outAt } from "../../world/activities.ts";
+import type { Calf, CalfKind, WaterId } from "../../world/calf.ts";
+import {
+  CALF_USE,
+  CALF_USES,
+  WATER_IDS,
+  createCalf,
+  isCalfUse,
+  swimSeconds,
+} from "../../world/calf.ts";
 import {
   DAY_MS,
   HOUR,
   MINUTE,
+  SECOND,
   WAKE_HOUR,
   dayStartAt,
 } from "../../world/clock.ts";
 import { placeOf } from "../../world/describe.ts";
 import { DOORSTEP_PLACE } from "../../world/gifts.ts";
+import { FIRST_HOME, MOUNTS, SPOTS } from "../../world/home.ts";
 import type { LandmarkId } from "../../world/landmarks.ts";
 import {
   LANDMARKS,
@@ -20,6 +31,8 @@ import {
 import type { PlaceId } from "../../world/map.ts";
 import { PLACE_IDS, findRoute } from "../../world/map.ts";
 import { MOON_PHASES } from "../../world/moon.ts";
+import type { Resident } from "../../world/pages.ts";
+import { RESIDENTS } from "../../world/pages.ts";
 import type { ViewerState } from "../../world/viewer.ts";
 import type { Weather } from "../../world/weather.ts";
 import { weatherAt } from "../../world/weather.ts";
@@ -54,7 +67,9 @@ const KINDS: readonly ActivityKind[] = [
   "browsing",
   "posting",
   "with_fish",
+  "with_calf",
   "making",
+  "writing",
   "sleeping",
   "nap",
   "eat",
@@ -67,6 +82,15 @@ const KINDS: readonly ActivityKind[] = [
 ];
 
 const WEATHERS: readonly Weather[] = ["calm", "murky", "surge", "warm"];
+
+/** What the whale's calf can be shown doing. */
+const CALF_KINDS: readonly CalfKind[] = [
+  "idle",
+  "swimming",
+  "waiting",
+  "sleeping",
+  ...CALF_USES,
+];
 
 /** Some day long after the reef's clock began, so no time is negative. */
 const SOME_DAY = dayStartAt(DAY_MS * 20_000);
@@ -195,8 +219,16 @@ interface Setting {
   zoom: number;
   /** Whether a few things have been left at the place. */
   gifts: boolean;
+  /** Whether Kotako has things set out, a worn Den and a chest left open. */
+  display: boolean;
   /** How much work goes into each frame. */
   tier: Tier;
+  /** What the whale's calf is doing, in which water, and where it swims to. */
+  calf: CalfKind;
+  water: WaterId;
+  waterTo: WaterId;
+  /** Whom the camera follows. */
+  follow: Resident;
 }
 
 /** A bubble to hold up over Kotako, with words asked for in the address. */
@@ -205,14 +237,25 @@ const bubbleOf = (text: string | null): Shown | null =>
 
 const readSetting = (search: string): Setting => {
   const asked = new URLSearchParams(search);
+  const doing = oneOf(KINDS, asked.get("doing"), "idle");
 
   return {
-    doing: oneOf(KINDS, asked.get("doing"), "idle"),
+    calf: oneOf(CALF_KINDS, asked.get("calf"), "idle"),
+    doing,
+    follow: oneOf(RESIDENTS, asked.get("follow"), "kotako"),
+    // Kotako writes to the calf where the calf has come down to be written to.
+    water: oneOf(
+      WATER_IDS,
+      asked.get("water"),
+      doing === "with_calf" ? "edge" : "mother"
+    ),
+    waterTo: oneOf(WATER_IDS, asked.get("waterTo"), "edge"),
     face: FACE_NAMES.find((name) => name === asked.get("face")) ?? null,
     mood: numberOr(asked.get("mood"), 0),
     needs: numberOr(asked.get("needs"), 0.8),
     hour: numberOr(asked.get("hour"), 10),
     gifts: asked.get("gifts") === "on",
+    display: asked.get("display") === "on",
     landmark: LANDMARK_IDS.find((id) => id === asked.get("landmark")) ?? null,
     month: monthAsked(asked.get("month")),
     moon: oneOf(MOON_NAMES, asked.get("moon"), OWN),
@@ -270,6 +313,45 @@ const activityFor = (setting: Setting, start: number): Activity => {
   );
 };
 
+/**
+ * The whale's calf as asked for. One of the things it does is done in the
+ * water it is done in, whichever was asked for, and it sleeps at its
+ * mother's side.
+ */
+const calfFor = (setting: Setting, start: number): Calf => {
+  const { calf: kind } = setting;
+  const still = createCalf(start);
+
+  if (kind === "swimming") {
+    return {
+      ...still,
+      doing: {
+        endsAt: start + swimSeconds(setting.water, setting.waterTo) * SECOND,
+        kind,
+        startedAt: start,
+        to: setting.waterTo,
+        water: setting.water,
+      },
+    };
+  }
+
+  if (kind === "idle") {
+    return { ...still, doing: { ...still.doing, water: setting.water } };
+  }
+
+  const water = isCalfUse(kind) ? CALF_USE[kind].water : setting.water;
+
+  return {
+    ...still,
+    doing: {
+      endsAt: start + 20 * MINUTE,
+      kind,
+      startedAt: start,
+      water: kind === "sleeping" ? "mother" : water,
+    },
+  };
+};
+
 const FIELD = "flex flex-col gap-1 text-sm/6 font-medium text-stone-700";
 
 const INPUT =
@@ -320,6 +402,12 @@ export const Studio = () => {
     const seed = seedFor(setting.weather, start);
 
     return {
+      calf: {
+        calf: calfFor(setting, start),
+        said: null,
+        thought: null,
+        turnedAt: start,
+      },
       clockScale: setting.speed,
       creature: {
         activity: activityFor(setting, start),
@@ -335,6 +423,31 @@ export const Studio = () => {
         },
       },
       events: [],
+      home: setting.display
+        ? {
+            bed: { colour: "gold", pattern: "banded" },
+            curtain: { colour: "red", pattern: "banded" },
+            rests: 100,
+            rug: { colour: "green", pattern: "woven" },
+          }
+        : FIRST_HOME,
+      chest: setting.display
+        ? [
+            { height: 400, id: -5, width: 400 },
+            { height: 400, id: -6, width: 400 },
+          ]
+        : [],
+      display: setting.display
+        ? SPOTS.map((spot, index) => ({
+            spot,
+            id: -1 - index,
+            mount: MOUNTS[index],
+            title: "Studio print",
+            shows: "A stamp from the notebook.",
+            width: 400,
+            height: 400,
+          }))
+        : [],
       gifts: setting.gifts
         ? [
             { id: "a", kind: "note", place: DOORSTEP_PLACE, state: "waiting" },
@@ -374,6 +487,7 @@ export const Studio = () => {
         <IslandScene
           activePlace={placeOf(state.creature.activity).id}
           face={setting.face ?? undefined}
+          follows={setting.follow}
           getNow={getNow}
           held={held}
           month={setting.month ?? undefined}
@@ -381,6 +495,7 @@ export const Studio = () => {
             setting.thought === null && setting.said === null ? null : (
               <Overhead
                 said={bubbleOf(setting.said)}
+                sung={setting.follow === "calf"}
                 thought={bubbleOf(setting.thought)}
               />
             )
@@ -428,6 +543,30 @@ export const Studio = () => {
           value={setting.landmark ?? "none"}
         />
         <Choice
+          label="Calf"
+          name="calf"
+          options={CALF_KINDS}
+          value={setting.calf}
+        />
+        <Choice
+          label="Calf in"
+          name="water"
+          options={WATER_IDS}
+          value={setting.water}
+        />
+        <Choice
+          label="Calf swimming to"
+          name="waterTo"
+          options={WATER_IDS}
+          value={setting.waterTo}
+        />
+        <Choice
+          label="Follow"
+          name="follow"
+          options={RESIDENTS}
+          value={setting.follow}
+        />
+        <Choice
           label="Weather"
           name="weather"
           options={WEATHERS}
@@ -461,6 +600,14 @@ export const Studio = () => {
         <label className="flex items-center gap-2 pb-1.5 text-sm/6 font-medium text-stone-700">
           <input defaultChecked={setting.gifts} name="gifts" type="checkbox" />
           Gifts
+        </label>
+        <label className="flex items-center gap-2 pb-1.5 text-sm/6 font-medium text-stone-700">
+          <input
+            defaultChecked={setting.display}
+            name="display"
+            type="checkbox"
+          />
+          On display
         </label>
         <button
           className="rounded-full bg-stone-950 px-4 py-1.5 text-sm/6 font-medium text-white"

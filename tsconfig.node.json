@@ -22,6 +22,8 @@
     "test/spike",
     "test/admin",
     "test/wallet",
+    "test/mail",
+    "test/build",
     "test/pages",
     "test/fake-agents-api.ts"
   ]

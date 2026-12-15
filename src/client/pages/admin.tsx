@@ -1,7 +1,12 @@
 import { useEffect, useId, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 
-import type { AdminPage, SpendDay, XSeen } from "../../world/admin.ts";
+import type {
+  AdminPage,
+  MailSeen,
+  SpendDay,
+  XSeen,
+} from "../../world/admin.ts";
 import { HAPPENING_MAX_LENGTH } from "../../world/admin.ts";
 import { formatClock } from "../../world/clock.ts";
 import { useAdmin } from "../admin/use-admin.ts";
@@ -10,6 +15,9 @@ import {
   ago,
   dayLabel,
   describeBusy,
+  describeMail,
+  describeMailDay,
+  describeMailTrouble,
   describeReef,
   describeSpent,
   describeState,
@@ -217,6 +225,7 @@ const Spent = ({ day }: SpentProps) => (
     <td className={NUMBER}>{dollars(day.reading)}</td>
     <td className={NUMBER}>{dollars(day.gifts)}</td>
     <td className={NUMBER}>{dollars(day.making)}</td>
+    <td className={NUMBER}>{dollars(day.calf)}</td>
     <td className={`${NUMBER} text-stone-950`}>{dollars(day.total)}</td>
     <td className={NUMBER}>{day.turns}</td>
   </tr>
@@ -228,6 +237,7 @@ const COLUMNS = [
   "Reading",
   "Gifts",
   "Making",
+  "Calf",
   "Total",
   "Turns",
 ] as const;
@@ -297,6 +307,7 @@ const Sessions = ({ page }: SeenProps) => {
         <Row term="Reader">{models.reader}</Row>
         <Row term="Judge of gifts">{models.judge}</Row>
         <Row term="Maker">{models.maker}</Row>
+        <Row term="The whale's calf">{models.calf}</Row>
       </Rows>
     </Section>
   );
@@ -356,6 +367,32 @@ const OnX = ({ x, now, onConnect, onDisconnect }: OnXProps) => {
           </button>
         </div>
       )}
+    </Section>
+  );
+};
+
+interface ByPostProps {
+  mail: MailSeen;
+  /** The real time the page was read. */
+  now: number;
+}
+
+/**
+ * Kotako's post: the post office it writes through, who is on its roster to
+ * write to, and what has come and gone today. There is nothing here to
+ * press: a creature is let on to a roster by its postmaster, and Kotako's
+ * key is a setting of the Worker's.
+ */
+const ByPost = ({ mail, now }: ByPostProps) => {
+  const trouble = describeMailTrouble(mail, now);
+
+  return (
+    <Section title="Post">
+      <Rows>
+        <Row term="Post office">{describeMail(mail)}</Row>
+        <Row term="Today">{describeMailDay(mail)}</Row>
+        {trouble === null ? null : <Row term="Last trouble">{trouble}</Row>}
+      </Rows>
     </Section>
   );
 };
@@ -494,6 +531,9 @@ const Open = ({ page, admin, lost }: OpenProps) => {
           onDisconnect={disconnectX}
           x={page.x}
         />
+      )}
+      {page.mail === undefined ? null : (
+        <ByPost mail={page.mail} now={page.now} />
       )}
       <Happen onHappen={happen} />
     </>

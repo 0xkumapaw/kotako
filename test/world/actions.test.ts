@@ -10,6 +10,7 @@ import {
   putToBed,
   rouse,
   turnBack,
+  writtenFor,
 } from "../../src/world/actions.ts";
 import {
   BROWSE_SECONDS,
@@ -24,6 +25,8 @@ import {
   WANDER_SECONDS,
   WATCH_COOLDOWN_SECONDS,
   WATCH_SECONDS,
+  WRITE_PLACE,
+  WRITE_SECONDS,
   isUnderCover,
   offeredAt,
 } from "../../src/world/activities.ts";
@@ -1149,6 +1152,33 @@ describe("writing something for X", () => {
     });
   });
 
+  it("goes out as an answer without the name it opens with, and as a post with it", () => {
+    const text = "@sam What did you find?";
+
+    expect(writtenFor({ ...reply, text })).toStrictEqual({
+      ok: true,
+      text: "What did you find?",
+    });
+    expect(writtenFor({ ...post, text })).toStrictEqual({
+      ok: true,
+      text: "sam What did you find?",
+    });
+    // The name is no part of an answer's length, and is not an answer alone.
+    expect(
+      act(
+        worldAt("mooring"),
+        { ...reply, text: `@sam ${"x".repeat(280)}` },
+        START
+      ).result.ok
+    ).toBeTruthy();
+    expect(
+      act(worldAt("mooring"), { ...reply, text: "@sam" }, START).result
+    ).toStrictEqual({
+      ok: false,
+      reason: "You got your phone out with nothing to write.",
+    });
+  });
+
   it("is turned away as an answer if it names nobody who could be answered", () => {
     const { events, result } = act(
       worldAt("mooring"),
@@ -1162,6 +1192,140 @@ describe("writing something for X", () => {
         "There is nobody by that name to answer. Name them as they are named to you.",
     });
     expect(events.map((event) => event.kind)).toStrictEqual(["refused"]);
+  });
+});
+
+describe("writing a letter", () => {
+  const letter = {
+    text: "Hello from the reef.\n\nThe tide went out and left a crab.",
+    to: "Moss",
+    type: "write",
+  } as const;
+
+  const refused = (text: string) =>
+    act(worldAt(WRITE_PLACE), { ...letter, text }, START);
+
+  it("settles Kotako at the foot of the chain for a while, which is company of a kind", () => {
+    const lonely = worldAt(WRITE_PLACE);
+    lonely.creature.needs.company = 0.2;
+    const { events, result, world } = act(lonely, letter, START);
+    const after = advanceWorld(world, START + WRITE_SECONDS * SECOND);
+
+    expect(result).toStrictEqual({
+      ok: true,
+      summary: "Writing a letter in ink at the Mooring.",
+    });
+    expect(events).toStrictEqual([]);
+    expect(world.creature.activity).toStrictEqual({
+      endsAt: START + WRITE_SECONDS * SECOND,
+      kind: "writing",
+      placeId: WRITE_PLACE,
+      startedAt: START,
+    });
+    expect(after.world.creature.needs.company).toBeCloseTo(0.5, 2);
+    expect(after.events.map((event) => event.text)).toContain(
+      "Kotako finished a letter at the Mooring."
+    );
+  });
+
+  it("can only be done at the Mooring, and not out at a landmark", () => {
+    const elsewhere = PLACE_IDS.filter((place) => place !== WRITE_PLACE);
+    const away = act(worldAt("den"), letter, START);
+
+    expect(
+      elsewhere.filter((place) => act(worldAt(place), letter, START).result.ok)
+    ).toStrictEqual([]);
+    expect(away.result).toStrictEqual({
+      ok: false,
+      reason:
+        "A letter can only go from here up the buoy's chain, at the Mooring.",
+    });
+    expect(away.events.map((event) => event.text)).toStrictEqual([
+      "Kotako wanted to write a letter, but letters go up the buoy's chain at the Mooring.",
+    ]);
+    expect(
+      act(
+        {
+          ...worldAt(WRITE_PLACE),
+          creature: {
+            ...worldAt(WRITE_PLACE).creature,
+            activity: {
+              ...worldAt(WRITE_PLACE).creature.activity,
+              landmark: "anchor",
+            },
+          },
+        },
+        letter,
+        START
+      ).result.ok
+    ).toBeFalsy();
+  });
+
+  it("is written in the logs as what it is, with its words", () => {
+    expect(labelAction({ ...letter, text: "Hello.", to: " Moss " })).toBe(
+      'write to Moss "Hello."'
+    );
+  });
+
+  it("is turned away if it is to nobody", () => {
+    const { events, result } = act(
+      worldAt(WRITE_PLACE),
+      { ...letter, to: "  " },
+      START
+    );
+
+    expect(result).toStrictEqual({
+      ok: false,
+      reason:
+        "A letter needs someone to go to. Name them as they are named to you.",
+    });
+    expect(events.map((event) => event.text)).toStrictEqual([
+      "Kotako settled down to write a letter and got in a muddle.",
+    ]);
+  });
+
+  it("is turned away whole if the words could not go in one", () => {
+    expect(refused(" \n ").result).toStrictEqual({
+      ok: false,
+      reason: "You settled at the foot of the chain with nothing to write.",
+    });
+    expect(refused("x".repeat(1001)).result).toStrictEqual({
+      ok: false,
+      reason:
+        "That is too long for one letter. Keep it to 1000 characters or fewer.",
+    });
+    expect(refused("More at kotako.world").result).toStrictEqual({
+      ok: false,
+      reason:
+        "A letter cannot carry a web address, or anything that looks like one. Leave it out, and put a space after every full stop.",
+    });
+    expect(refused(`Found this: a1${"b2c3".repeat(8)}`).result).toStrictEqual({
+      ok: false,
+      reason:
+        "A letter cannot carry a long run of letters and digits. Leave it out.",
+    });
+  });
+
+  it("is not done over and over: a fourth letter running is put off", () => {
+    let world = worldAt(WRITE_PLACE);
+    let at = START;
+    const outcomes: boolean[] = [];
+
+    for (let turn = 0; turn < 4; turn += 1) {
+      const acted = act(world, letter, at);
+      outcomes.push(acted.result.ok);
+
+      const done = complete(acted.world, at);
+      ({ world } = done);
+      ({ at } = done);
+    }
+
+    expect(outcomes).toStrictEqual([true, true, true, false]);
+    expect(act(world, letter, at).result).toStrictEqual({
+      ok: false,
+      reason:
+        "You have written a lot of letters lately. Try something different.",
+    });
   });
 });
 

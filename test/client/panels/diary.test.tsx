@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { Diary } from "../../../src/client/panels/diary.tsx";
+import { Diary, diaryUrl } from "../../../src/client/panels/diary.tsx";
 import { diaryOf } from "../../../src/server/diary.ts";
 import type { Thought } from "../../../src/server/diary.ts";
 import { newsOfMake } from "../../../src/server/makes.ts";
@@ -112,7 +112,7 @@ const open = async (
   pages: ReadonlyMap<string, DiaryPage> = THREE_DAYS
 ): Promise<HTMLElement> => {
   keep(pages);
-  const within = await draw(<Diary />);
+  const within = await draw(<Diary who="kotako" />);
   await settle();
 
   return within;
@@ -155,7 +155,7 @@ const turns = (within: HTMLElement): string[] =>
 
 /** The tab of the day that is showing. */
 const tabOpen = (within: HTMLElement): string[] =>
-  said(within, 'button[aria-pressed="true"]');
+  said(within, '[data-switch="part"] button[aria-pressed="true"]');
 
 /** The key at the end of a line that makes a postcard of it, if it has one. */
 const cardKey = (within: HTMLElement, words: string): Element | null =>
@@ -191,14 +191,14 @@ withPress();
 describe("the diary's page", () => {
   it("says it is opening until the server answers", async () => {
     keepWaiting();
-    const within = await draw(<Diary />);
+    const within = await draw(<Diary who="kotako" />);
 
     expect(said(within, "output")).toStrictEqual(["Opening the diary…"]);
   });
 
   it("says the diary could not be reached when the server is in trouble", async () => {
     keepFailing();
-    const within = await draw(<Diary />);
+    const within = await draw(<Diary who="kotako" />);
     await settle();
 
     expect(said(within, "output")).toStrictEqual([
@@ -356,6 +356,85 @@ describe("a postcard of a line in the diary", () => {
   });
 });
 
+/** Kotako's day and the calf's, each at its address. */
+const BOTH: ReadonlyMap<string, DiaryPage> = new Map([
+  ...A_WRITTEN_DAY,
+  [
+    "/api/diary?who=calf",
+    dayOf(
+      3,
+      diaryOf(
+        [{ ...thought(2, "A test thought of the calf's."), place: "the deep" }],
+        [{ at: past(3), kind: "said", text: "Umi sang: “a test song”" }]
+      )
+    ),
+  ],
+  ["/api/diary?day=2&who=calf", dayOf(2)],
+]);
+
+/** Whose diary is open, as the switch at its head gives it. */
+const whose = (within: HTMLElement): (string | null)[] =>
+  ["Kotako", "Umi"].map((name) =>
+    button(within, name).getAttribute("aria-pressed")
+  );
+
+describe("the diary of the whale's calf", () => {
+  it("is asked for at an address of its own, a day at a time", () => {
+    expect(diaryUrl("kotako", null)).toBe("/api/diary");
+    expect(diaryUrl("kotako", 2)).toBe("/api/diary?day=2");
+    expect(diaryUrl("calf", null)).toBe("/api/diary?who=calf");
+    expect(diaryUrl("calf", 2)).toBe("/api/diary?day=2&who=calf");
+  });
+
+  it("is a switch away from Kotako's, which is the one that opens unless the calf is followed", async () => {
+    const within = await open(BOTH);
+    const first = whose(within);
+    await choose(within, "Umi");
+
+    expect(first).toStrictEqual(["true", "false"]);
+    expect(whose(within)).toStrictEqual(["false", "true"]);
+    expect(asked.map(addressOf)).toStrictEqual([
+      "/api/diary",
+      "/api/diary?who=calf",
+    ]);
+    expect(lines(within).map(([line]) => line)).toStrictEqual([
+      "Umi sang: “a test song”",
+      "“A test thought of the calf's.”",
+    ]);
+  });
+
+  it("opens at the calf's for a visitor who is following the calf, and says whose it is", async () => {
+    keep(BOTH);
+    const within = await draw(<Diary who="calf" />);
+    await settle();
+
+    expect(whose(within)).toStrictEqual(["false", "true"]);
+    expect(within.textContent).toContain(
+      "What Umi the whale’s calf thought, in its own words, day by Kotako’s day."
+    );
+    expect(asked.map(addressOf)).toStrictEqual(["/api/diary?who=calf"]);
+  });
+
+  it("has no postcard to be made of a line of the calf's", async () => {
+    const within = await open(BOTH);
+    const kotakos = cardKey(within, "A test thought on the tide.");
+    await choose(within, "Umi");
+
+    expect(kotakos).not.toBeNull();
+    expect(cardKey(within, "A test thought of the calf's.")).toBeNull();
+    expect(cardKey(within, "a test song")).toBeNull();
+  });
+
+  it("keeps to the calf's as the day is turned", async () => {
+    const within = await open(BOTH);
+    await choose(within, "Umi");
+    await choose(within, "Day before");
+
+    expect(asked.map(addressOf).at(-1)).toBe("/api/diary?day=2&who=calf");
+    expect(whose(within)).toStrictEqual(["false", "true"]);
+  });
+});
+
 describe("the events of a day in the diary", () => {
   it("are everything that happened, newest first, and no thought", async () => {
     const within = await open();
@@ -450,6 +529,105 @@ describe("what is written on X, in the diary", () => {
       ["The phone could not send what Kotako wrote for X."],
       ["Kotako answered @sam on X: “A test of answering.” Read it on x.com"],
     ]);
+  });
+});
+
+describe("the post, in the diary", () => {
+  const THREAD = "https://mail.example.com/threads/test-thread";
+
+  const BY_POST: ReadonlyMap<string, DiaryPage> = new Map([
+    [
+      "/api/diary",
+      dayOf(
+        3,
+        diaryOf(
+          [],
+          [
+            {
+              at: past(1),
+              kind: "letter",
+              link: THREAD,
+              text: "A test of a letter coming for Kotako.",
+            },
+            {
+              at: past(2),
+              kind: "mailed",
+              link: THREAD,
+              text: "A test of Kotako posting a letter.",
+            },
+            { at: past(3), kind: "gift", text: "A test of a gift." },
+          ]
+        )
+      ),
+    ],
+  ]);
+
+  it("is among the events, a letter that came and a letter posted, each with a mark of its own", async () => {
+    const within = await open(BY_POST);
+    await choose(within, "Events");
+    const came = markOn(within, "coming for Kotako");
+    const went = markOn(within, "posting a letter");
+
+    expect(lines(within)).toStrictEqual([
+      ["A test of a gift."],
+      ["A test of Kotako posting a letter. Read it on mail.example.com"],
+      ["A test of a letter coming for Kotako. Read it on mail.example.com"],
+    ]);
+    expect(came).not.toBeNull();
+    expect(went).not.toBeNull();
+    expect(came).not.toBe(went);
+  });
+
+  it("is marked apart from what is written on X, and a gift has no mark", async () => {
+    const within = await open(
+      new Map([
+        [
+          "/api/diary",
+          dayOf(
+            3,
+            diaryOf(
+              [],
+              [
+                {
+                  at: past(1),
+                  kind: "mailed",
+                  text: "A test of Kotako posting a letter.",
+                },
+                newsOfPost(
+                  { handle: "sam", post: "9001", text: "A test of answering." },
+                  past(2)
+                ),
+                { at: past(3), kind: "gift", text: "A test of a gift." },
+              ]
+            )
+          ),
+        ],
+      ])
+    );
+
+    await choose(within, "Events");
+    const went = markOn(within, "posting a letter");
+
+    expect(went).not.toBeNull();
+    expect(went).not.toBe(markOn(within, "answered @sam"));
+    expect(markOn(within, "A test of a gift.")).toBeNull();
+  });
+
+  it("has the letter Kotako posted among the thoughts, and not the one that came", async () => {
+    const within = await open(BY_POST);
+
+    expect(lines(within)).toStrictEqual([
+      ["A test of Kotako posting a letter. Read it on mail.example.com"],
+    ]);
+  });
+
+  it("links a letter to its thread at the post office, apart from this site", async () => {
+    const within = await open(BY_POST);
+    const link = lineSaying(within, "posting a letter").querySelector("a");
+
+    expect(link?.getAttribute("href")).toBe(THREAD);
+    expect(link?.target).toBe("_blank");
+    expect(link?.rel).toBe("noopener noreferrer nofollow");
   });
 });
 
@@ -577,7 +755,7 @@ const keepOnlyToday = (): void => {
 describe("a day of the diary that could not be reached", () => {
   it("is said to be out of reach, and today is not shown in its place", async () => {
     keepOnlyToday();
-    const within = await draw(<Diary />);
+    const within = await draw(<Diary who="kotako" />);
     await settle();
     await choose(within, "Day before");
 
@@ -589,7 +767,7 @@ describe("a day of the diary that could not be reached", () => {
 
   it("leaves the way back to today, which is kept up to date again", async () => {
     keepOnlyToday();
-    const within = await draw(<Diary />);
+    const within = await draw(<Diary who="kotako" />);
     await settle();
     await choose(within, "Day before");
     const stopped = rounds();

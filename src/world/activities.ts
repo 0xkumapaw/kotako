@@ -35,7 +35,9 @@ export type ActivityKind =
   | "browsing"
   | "posting"
   | "with_fish"
+  | "with_calf"
   | "making"
+  | "writing"
   | "sleeping"
   | UseKind;
 
@@ -176,6 +178,16 @@ export const FISH_PLAY_SECONDS = 4 * MINUTES;
 const FISH_PLAY_GAIN = 0.25;
 
 /**
+ * Writing a line in ink for the whale's calf, while it is down at the
+ * Drop-off: Kotako writes, and stays by it a few minutes. The calf swims off
+ * for a turn about afterwards, so there is a short wait before the next
+ * line. It is good company.
+ */
+export const CALF_SECONDS = 3 * MINUTES;
+export const CALF_COOLDOWN_SECONDS = 4 * MINUTES;
+const CALF_GAIN = 0.3;
+
+/**
  * The Wreck has a second thing to do as well: making one thing, start to
  * finish, at the workbench. It takes a good while, and Kotako makes one thing
  * a day at most: the bench is put away until the next morning.
@@ -183,6 +195,16 @@ const FISH_PLAY_GAIN = 0.25;
 export const MAKE_PLACE: PlaceId = "wreck";
 export const MAKE_SECONDS = 30 * MINUTES;
 const MAKE_GAIN = 0.5;
+
+/**
+ * The Mooring has a second thing to do, where there is post going out:
+ * writing a letter in ink to another creature, at the foot of the buoy's
+ * chain, which carries it up to the buoy and away. A letter is longer in
+ * the writing than a post, and it is company of a kind.
+ */
+export const WRITE_PLACE: PlaceId = "mooring";
+export const WRITE_SECONDS = 10 * MINUTES;
+const WRITE_GAIN = 0.3;
 
 export const INSPECT_SECONDS = 2 * MINUTES;
 export const INSPECT_COOLDOWN_SECONDS = 30 * MINUTES;
@@ -327,8 +349,16 @@ const activityRates = (activity: Activity): Needs => {
     rates.company = FISH_PLAY_GAIN / FISH_PLAY_SECONDS;
   }
 
+  if (activity.kind === "with_calf") {
+    rates.company = CALF_GAIN / CALF_SECONDS;
+  }
+
   if (activity.kind === "making") {
     rates.curiosity = MAKE_GAIN / MAKE_SECONDS;
+  }
+
+  if (activity.kind === "writing") {
+    rates.company = WRITE_GAIN / WRITE_SECONDS;
   }
 
   if (isUse(activity.kind)) {

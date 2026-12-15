@@ -1,9 +1,8 @@
-import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
 import strip from "../panels/stamps/reef-strip.webp?url";
-import { FOCUS } from "./surface.ts";
+import { Cross } from "./cross.tsx";
 
 interface PanelProps {
   title: string;
@@ -78,21 +77,7 @@ export const Panel = ({ title, stamp, onClose, children }: PanelProps) => {
               src={stamp}
             />
           )}
-          <button
-            aria-label="Close"
-            className={`border-ink/60 hover:bg-ink group/close relative grid size-9.5 shrink-0 place-items-center rounded-full border-[1.5px] active:scale-95 ${FOCUS}`}
-            onClick={onClose}
-            type="button"
-          >
-            <span
-              aria-hidden="true"
-              className="absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
-            />
-            <X
-              aria-hidden="true"
-              className="stroke-ink group-hover/close:stroke-foam size-4 shrink-0 stroke-[2.4]"
-            />
-          </button>
+          <Cross onClose={onClose} />
         </header>
         <div className="flex min-h-0 flex-1 [scrollbar-width:thin] [scrollbar-color:#cdb98f_transparent] flex-col gap-5 overflow-y-auto overscroll-contain pt-5 pr-6 pb-6 pl-6">
           {children}

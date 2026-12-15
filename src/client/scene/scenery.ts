@@ -3,7 +3,7 @@ import type { BufferGeometry } from "three";
 import type { Year } from "../../world/year.ts";
 import { growAnemones } from "./anemones.ts";
 import { tendGarden } from "./clam-garden.ts";
-import { buildBed, ringPool } from "./furnishings.ts";
+import { ringPool } from "./furnishings.ts";
 import type { Ground } from "./ground.ts";
 import { growingGeometry } from "./growth.ts";
 import { toGeometry } from "./kit.ts";
@@ -49,7 +49,6 @@ export const buildScenery = (ground: Ground, year: Year): Scenery => {
   growAnemones(site);
   tendGarden(site);
   buildSpur(site);
-  buildBed(site);
   ringPool(site);
   raiseReef(site);
   layRockPools(site);

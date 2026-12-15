@@ -89,6 +89,7 @@ describe("whose a request is", () => {
 
     expect(folders).toHaveLength(3);
     expect(worlds(["/api", "/api.md", "/openapi.json"])).toStrictEqual([]);
+    expect(worlds(["/api/", "/api/index.html"])).toStrictEqual([]);
     expect(worlds(pages)).toStrictEqual([]);
   });
 
@@ -97,8 +98,24 @@ describe("whose a request is", () => {
     expect(worlds(described)).toStrictEqual(described);
   });
 
+  it("gives the world the address a post office reads Kotako's key from, and nothing beside it", () => {
+    expect(
+      worlds([
+        "/.well-known/post-office.json",
+        "/.well-known/post-office",
+        "/.well-known/security.txt",
+      ])
+    ).toStrictEqual(["/.well-known/post-office.json"]);
+  });
+
   it("gives the world anything else under /api/, to be refused there", () => {
-    const paths = ["/api/asking", "/api/ask/more", "/api/docs", "/api/"];
+    const paths = [
+      "/api/asking",
+      "/api/ask/more",
+      "/api/docs",
+      "/api/index.html/more",
+    ];
+
     expect(worlds(paths)).toStrictEqual(paths);
   });
 });

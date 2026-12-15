@@ -3,7 +3,8 @@ import { Agent } from "agents";
 import type { Connection, ConnectionContext, WSMessage } from "agents";
 
 import type { Action } from "../world/actions.ts";
-import { rouse } from "../world/actions.ts";
+import { rouse, writtenFor } from "../world/actions.ts";
+import { WRITE_SECONDS } from "../world/activities.ts";
 import type {
   AdminGifts,
   AdminPage,
@@ -11,6 +12,7 @@ import type {
   GiftRemoval,
   HappeningAnswer,
   LookBack,
+  MailSeen,
   TestTold,
   XConnect,
   XOutcome,
@@ -21,17 +23,25 @@ import {
   SPEND_DAYS_SHOWN,
   X_CALLBACK,
 } from "../world/admin.ts";
+import { CALF_NAME, isCalfDown } from "../world/calf.ts";
 import {
   DAY_MS,
   MINUTE,
   SECOND,
+  dayPhase,
   dayStartAt,
   describeSpan,
+  formatClock,
   isLastSleep,
   isSleepTime,
   nextDayAt,
 } from "../world/clock.ts";
-import { dayBeganAt, dayNumber, poseAt } from "../world/creature.ts";
+import {
+  advanceCreature,
+  dayBeganAt,
+  dayNumber,
+  poseAt,
+} from "../world/creature.ts";
 import { describeDoing } from "../world/describe.ts";
 import { energyOf, moodOf } from "../world/feelings.ts";
 import {
@@ -57,6 +67,8 @@ import {
   tidyName,
   tidyNote,
 } from "../world/gifts.ts";
+import { spotsAt } from "../world/home.ts";
+import { LETTERS_PER_DAY, atPost } from "../world/letters.ts";
 import { MADE_RECALLED, MADE_TYPE } from "../world/made.ts";
 import type {
   BrainPage,
@@ -67,18 +79,19 @@ import type {
   GiftsPage,
   MemoriesPage,
   OwnGiftsPage,
+  Resident,
   ShellsPage,
 } from "../world/pages.ts";
 import {
   POSTS_PER_DAY,
-  POST_REST_MS,
+  postReadyAt,
   REPLIES_PER_DAY,
   sameHandle,
   tidyHandle,
-  tidyPost,
 } from "../world/posts.ts";
 import type { ClockMessage, ViewerState } from "../world/viewer.ts";
 import { CLOCK_MESSAGE, VIEWER_EVENTS } from "../world/viewer.ts";
+import { weatherAt } from "../world/weather.ts";
 import type { World, WorldEvent } from "../world/world.ts";
 import { advanceWorld, createWorld } from "../world/world.ts";
 import { happening, spendDays, tidyHappening } from "./admin.ts";
@@ -88,6 +101,16 @@ import {
   restUntil,
   spendingDayStart,
 } from "./budget.ts";
+import type { CalfMade, CalfState, CalfTurned } from "./calf-loop.ts";
+import {
+  applyCalfTurn,
+  calfTurnDue,
+  createCalfState,
+  hearKotako,
+  standInCalfAction,
+  takeCalfNews,
+  tendCalf,
+} from "./calf-loop.ts";
 import type { ClockAnchor } from "./clock-anchor.ts";
 import { anchorFor, readClock } from "./clock-anchor.ts";
 import {
@@ -101,6 +124,22 @@ import {
   spentEver,
   toldOf,
 } from "./db/admin.ts";
+import type { Song } from "./db/calf.ts";
+import {
+  appendCalfEvents,
+  calfEventsBetween,
+  calfLinesOn,
+  calfTalk,
+  calfThoughtsOn,
+  calfTurnsOn,
+  endCalfLine,
+  lastCalfThoughts,
+  logCalfTurn,
+  markSongTold,
+  queueCalfLine,
+  untoldSongs,
+  waitingCalfLines,
+} from "./db/calf.ts";
 import {
   glassLeftBy,
   markDoingsTold,
@@ -140,15 +179,45 @@ import {
   unshownPictures,
   untoldGifts,
 } from "./db/gifts.ts";
+import type { Arrived, Queued as QueuedLetter } from "./db/mail.ts";
+import {
+  abandonLooking,
+  abandonPosting,
+  beginLooking,
+  beginPosting,
+  endLooking,
+  endPosting,
+  forgetLetters,
+  lapseLetters,
+  lastWrittenTo,
+  lettersHeld,
+  lettersLookedAtFrom,
+  lettersLookedAtSince,
+  lettersTakenSince,
+  lettersWaiting,
+  lettersWrittenOn,
+  markLetterRead,
+  markPostedTold,
+  nextLetter,
+  nextLetterOut,
+  queueLetter,
+  takeLetter,
+  unansweredLetters,
+  untoldPosted,
+  waitingLetters,
+} from "./db/mail.ts";
 import type { MakeEnd } from "./db/makes.ts";
 import {
   beginMake,
   endMake,
+  chestLid,
+  inBox,
   madeCount,
   madeThings,
   madeTitles,
   markMakeTold,
   nextMake,
+  putAway,
   queueMake,
   shownMade,
   thingMadeOn,
@@ -188,6 +257,7 @@ import {
   loadSeal,
   loadWorld,
   loadCoin,
+  loadMail,
   loadX,
   logThought,
   logTurn,
@@ -204,6 +274,7 @@ import {
   saveSeal,
   saveWorld,
   saveCoin,
+  saveMail,
   saveX,
   loadInterests,
   markTold,
@@ -213,6 +284,8 @@ import {
   settleTurn,
   snapshotMemory,
   spentSince,
+  loadCalf,
+  saveCalf,
   thoughtsOn,
   untoldReads,
 } from "./db/store.ts";
@@ -222,6 +295,7 @@ import {
   abandonPosts,
   abandonWeighing,
   beginPost,
+  canAnswer,
   beginWeighing,
   endPost,
   endWeighing,
@@ -244,6 +318,7 @@ import {
   waitingMentions,
   writtenOn,
 } from "./db/x.ts";
+import { DEEPSEEK_PRICES } from "./deepseek.ts";
 import { diaryOf } from "./diary.ts";
 import type { Seat } from "./fishes.ts";
 import {
@@ -265,6 +340,13 @@ import {
 } from "./gifts.ts";
 import type { LoopState, Step } from "./heartbeat.ts";
 import { beat, createLoop, isGiftNews } from "./heartbeat.ts";
+import type { CalfMind, CalfSeen } from "./jobs/calf.ts";
+import {
+  CALF_TALK_SHOWN,
+  CALF_THOUGHTS_SHOWN,
+  checkCalfTurn,
+  createCalfMind,
+} from "./jobs/calf.ts";
 import {
   COIN_EVERY_MS,
   createRpc,
@@ -295,6 +377,27 @@ import type { Purse, ShellSettings } from "./jobs/shell.ts";
 import type { Sleeper } from "./jobs/sleep.ts";
 import { composeDay, createSleeper, fitOnly } from "./jobs/sleep.ts";
 import { networkFrom } from "./limits.ts";
+import type { Dropped as DroppedLetter, MailSettings } from "./mail.ts";
+import {
+  LETTERS_HELD,
+  LETTERS_KEPT_DAYS,
+  LETTERS_PER_WRITER,
+  LETTERS_READ_PER_DAY,
+  LETTER_ATTEMPTS,
+  LETTER_RETRY_MS,
+  LETTER_WAITS_MS,
+  MAIL_EVERY_MS,
+  findCreature,
+  isListed,
+  nameOf,
+  newsOfLetter,
+  newsOfPosted,
+  othersOn,
+  readMailSettings,
+  setOutLetter,
+  sift as siftLetter,
+  threadLink,
+} from "./mail.ts";
 import type { Making } from "./makes.ts";
 import { madeKey, madeView, newsOfMake } from "./makes.ts";
 import { remember, wonder } from "./memory/cue.ts";
@@ -323,12 +426,17 @@ import {
   isFitToShow,
 } from "./mind/moderation.ts";
 import type { Observation } from "./mind/observation.ts";
+import { calfSeenFrom } from "./mind/observation.ts";
 import { createSessionMind } from "./mind/session-mind.ts";
 import type { Fixed } from "./mind/sessions.ts";
 import { createFixtures } from "./mind/sessions.ts";
 import { createWanderer } from "./mind/wanderer.ts";
 import { cleanDrawing, cleanPicture } from "./pictures.ts";
+import type { Ask as AskOffice, Door, Letter, Listed } from "./post/door.ts";
+import { collectMail, postLetter, readCreatures } from "./post/door.ts";
+import { privateKeyFrom } from "./post/tokens.ts";
 import { isWalletAddress } from "./solana/address.ts";
+import { clip } from "./text.ts";
 import {
   cookieOf,
   markOf,
@@ -359,12 +467,13 @@ import {
   uploadPicture,
   whoAmI,
 } from "./x-api.ts";
-import type { Dropped, XSettings } from "./x.ts";
+import type { Dropped, XSettings, XState } from "./x.ts";
 import {
   MENTIONS_AFTER_TROUBLE_MS,
   MENTIONS_ASKED,
   MENTIONS_EVERY_MS,
   MENTIONS_KEPT_DAYS,
+  MENTIONS_MINIMUM,
   MENTIONS_PER_AUTHOR,
   MENTIONS_READ_PER_DAY,
   MENTIONS_WAITING,
@@ -408,6 +517,24 @@ const SLEEP_EFFORT = "low";
 /** Looking something up is given up on if it takes longer than this. */
 const READ_LIMIT_MS = 30_000;
 const READER_EFFORT = "low";
+
+/** A turn of the calf's is given up on if it takes longer than this. */
+const CALF_LIMIT_MS = 20_000;
+
+/**
+ * How many turns the calf's own mind may be given in one of Kotako's days.
+ * A day of its own comes to some three hundred. Past this the calf goes on
+ * by the stand-in, which costs nothing.
+ */
+export const CALF_TURNS_A_DAY = 400;
+
+/**
+ * How many lines Kotako may write for the calf in a day of its own. The calf
+ * is down for two hours of it, and a line and the wait after it take seven
+ * minutes, so this is more than a day can hold: it is there to be a limit
+ * that does not rest on the clock.
+ */
+export const CALF_LINES_A_DAY = 30;
 
 /** How many of the things Kotako has been curious about the mind is told. */
 const CURIOUS_SHOWN = 3;
@@ -573,6 +700,25 @@ const newsOf = (looked: Looked, at: number): WorldEvent => {
   };
 };
 
+/** A turn of the calf's taken by the stand-in, which thinks nothing. */
+const standInTurn = (state: CalfState, at: number): CalfTurned =>
+  applyCalfTurn(
+    takeCalfNews(state, at),
+    {
+      action: standInCalfAction(state.calf, at),
+      problem: null,
+      thought: null,
+    },
+    at
+  );
+
+/** What Kotako is told, and viewers are shown, of a line the calf sang. */
+const newsOfCalf = ({ line }: Song, at: number): WorldEvent => ({
+  at,
+  kind: "calf",
+  text: `${CALF_NAME} sang: \u201C${line}\u201D`,
+});
+
 /** A day that could not be gone over is tried once more, after a pause. */
 const SLEEP_ATTEMPTS = 2;
 const SLEEP_RETRY_MS = 60_000;
@@ -615,6 +761,20 @@ const isRefused = (cause: unknown): boolean =>
 
 /** What stands between the world and X: the real thing, unless a test says. */
 const askX: Ask = async (url, init) => await fetch(url, init);
+
+/** The most that is kept of a domain the post office names, in characters. */
+const DOMAIN_KEPT = 253;
+
+/** The most that is kept of the post office's reason for turning a letter away. */
+const WHY_KEPT = 80;
+
+/** What stands between the world and the post office: the same, unless a test says. */
+const askOffice: AskOffice = async (address, asked) =>
+  await fetch(address, asked);
+
+/** A few names as they are said in a sentence. */
+const namesIn = (names: readonly string[]): string =>
+  new Intl.ListFormat("en", { type: "disjunction" }).format(names);
 
 /**
  * Waits for work that was begun without being waited on, a heartbeat or one
@@ -679,6 +839,18 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   /** The look that is under way now, if one is. */
   #reading: Promise<void> | null = null;
 
+  /** The mind of the whale's calf, once it is known if it has one. */
+  #calf: CalfMind | null | undefined;
+
+  /** The turn of the calf's that is under way now, if one is. */
+  #singing: Promise<void> | null = null;
+
+  /**
+   * How DeepSeek is asked for things: with a plain request, as X is. Only
+   * tests swap it for something else.
+   */
+  #deepSeekAsk: Ask = askX;
+
   /** What looks at gifts, once it is known if anything does. */
   #judge: Judge | null | undefined;
 
@@ -730,8 +902,31 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   /** The thing written to Kotako that is being looked at, if one is. */
   #weighing: Promise<void> | null = null;
 
+  /** How the post office is asked for things. Only tests swap it. */
+  #officeAsk: AskOffice = askOffice;
+
+  /**
+   * Kotako's key as it signs a letter, once it has been read from the text
+   * it is kept as. Null if that text is no key.
+   */
+  #mailKey: Promise<CryptoKey | null> | null = null;
+
+  /** The letter of Kotako's that is being posted, if one is. */
+  #mailing: Promise<void> | null = null;
+
+  /** The asking of the post office for Kotako's mail, if it is under way. */
+  #collecting: Promise<void> | null = null;
+
+  /** The letter to Kotako that is being looked at, if one is. */
+  #looking: Promise<void> | null = null;
+
   /** The renewal of the sign-in to X that is under way, if one is. */
   #renewing: Promise<string | null> | null = null;
+
+  // A new attempt supersedes an unfinished sign-in. Only a completed
+  // sign-in or a sign-out replaces the session already in use.
+  #xAttempt = 0;
+  #xSession = 0;
 
   /** The real time of the last tick, if there has been one since a restart. */
   #tickedAt: number | null = null;
@@ -818,6 +1013,10 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     // being looked at from there is looked at afresh.
     abandonPosts(this.#sql);
     abandonWeighing(this.#sql);
+    // The same goes for a letter on its way to the post office, and for
+    // one that was being looked at.
+    abandonPosting(this.#sql);
+    abandonLooking(this.#sql);
 
     if (loadWorld(this.#sql) === null) {
       const at = this.#now();
@@ -1121,8 +1320,12 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     this.tellMakes(at);
     this.tellPosts(at);
     this.tellMentions(at, real);
+    this.tellMailed(at);
+    this.tellLetters(at, real);
     this.tellFish(at, real);
+    this.tellCalf(at);
     this.startRead();
+    this.tendCalf(at, real);
     this.startJudging(at);
     this.tendMake();
     this.startPost();
@@ -1130,6 +1333,9 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     this.checkCoin(real);
     this.checkShells(real);
     this.startWeighing(real);
+    this.startMail(at);
+    this.checkMail(real);
+    this.startLooking(real);
     this.startSleep(at);
     this.startBeat(at);
   }
@@ -1249,6 +1455,225 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         this.#sql,
         feed(loadInterests(this.#sql), subjects, dayNumber(world.creature, at))
       );
+    });
+    this.#publish();
+
+    return true;
+  }
+
+  /**
+   * Looks after the whale's calf: brings it up to the moment, hands it what
+   * Kotako has written for it, and gives it a turn when one is due. Its own
+   * mind is asked where it has one and there is money for it, without
+   * waiting for the answer, and otherwise the stand-in chooses on the spot.
+   * It returns whether anything about the calf changed.
+   */
+  tendCalf(at: number, real: number): boolean {
+    const world = loadWorld(this.#sql);
+
+    if (world === null) {
+      return false;
+    }
+
+    const lines = waitingCalfLines(this.#sql);
+    const tended = tendCalf(loadCalf(this.#sql) ?? createCalfState(at), at);
+    let { state } = tended;
+    const events = [...tended.events];
+
+    for (const line of lines) {
+      const heard = hearKotako(state, line.said, at);
+      ({ state } = heard);
+      events.push(...heard.events);
+    }
+
+    const due = this.#singing === null && calfTurnDue(state, at);
+
+    if (!due && events.length === 0) {
+      return false;
+    }
+
+    const day = dayNumber(world.creature, at);
+    const mind = due ? this.#calfMindFor(real, day) : null;
+    const turned = due && mind === null ? standInTurn(state, at) : null;
+
+    this.ctx.storage.transactionSync(() => {
+      saveCalf(this.#sql, turned?.state ?? state);
+      appendCalfEvents(this.#sql, [...events, ...(turned?.events ?? [])]);
+
+      for (const line of lines) {
+        endCalfLine(this.#sql, line.id, at);
+      }
+    });
+
+    if (mind !== null) {
+      this.#startCalfTurn(mind, world, state, day);
+    }
+
+    this.#publish();
+
+    return true;
+  }
+
+  /**
+   * The calf's mind, if it may be asked just now: it has one, Kotako is not
+   * paused or out of money, and the calf has turns left today.
+   */
+  #calfMindFor(real: number, day: number): CalfMind | null {
+    const mind = this.#calfFor();
+
+    return mind !== null &&
+      this.#restUntil(real) === null &&
+      calfTurnsOn(this.#sql, day) < CALF_TURNS_A_DAY
+      ? mind
+      : null;
+  }
+
+  /**
+   * Begins a turn of the calf's: what it is about to be told is taken off
+   * what is kept for it, and its mind is asked in a fiber.
+   */
+  #startCalfTurn(
+    mind: CalfMind,
+    world: World,
+    state: CalfState,
+    day: number
+  ): void {
+    const { at } = state.calf;
+    const { creature } = advanceCreature(world.creature, at, world.seed);
+    this.#mind ??= this.#createMind(world.seed);
+    const { moderate } = this.#mind;
+
+    const seen: CalfSeen = {
+      at,
+      calf: state.calf,
+      clock: formatClock(at),
+      day,
+      // It can see the top of the reef only from down at the edge of it.
+      kotako: isCalfDown(state.calf) ? describeDoing(creature.activity) : null,
+      last: state.last,
+      news: state.inbox,
+      phase: dayPhase(at),
+      talk: calfTalk(this.#sql, CALF_TALK_SHOWN),
+      thoughts: lastCalfThoughts(this.#sql, CALF_THOUGHTS_SHOWN),
+      weather: weatherAt(at, world.seed),
+    };
+
+    saveCalf(this.#sql, takeCalfNews(state, at));
+
+    this.#singing = settle(
+      this.runFiber("calf", () => this.#calfTurn(mind, moderate, seen)),
+      "A turn of the whale's calf failed.",
+      () => {
+        this.#singing = null;
+      }
+    );
+  }
+
+  /** Waits for the calf's turn that is under way, if one is. */
+  async whenSung(): Promise<void> {
+    await this.#singing;
+  }
+
+  /**
+   * Gives the calf's mind its turn, checks what it thought and sang, and has
+   * the calf do what it chose. A turn that fails is written down with what
+   * it cost, and the calf is asked again in a while.
+   */
+  async #calfTurn(
+    mind: CalfMind,
+    moderate: Moderate,
+    seen: CalfSeen
+  ): Promise<void> {
+    const startedAt = Date.now();
+    // What asking cost is kept even if what follows the asking fails.
+    let spend: Spend | null = null;
+
+    try {
+      const turn = await mind(seen, AbortSignal.timeout(CALF_LIMIT_MS));
+      ({ spend } = turn);
+      const made = await checkCalfTurn(turn, moderate);
+      this.#endCalfTurn(made, seen.day, { spend, startedAt });
+    } catch (error) {
+      const why = error instanceof Error ? error.message : String(error);
+      console.warn(`A turn of the whale's calf failed: ${why}`);
+      logCalfTurn(this.#sql, {
+        accepted: null,
+        action: null,
+        at: seen.at,
+        day: seen.day,
+        energy: energyOf(seen.calf),
+        error: why,
+        mood: moodOf(seen.calf),
+        ms: Date.now() - startedAt,
+        ok: false,
+        realAt: startedAt,
+        spend: error instanceof TurnError ? error.spend : spend,
+        thought: null,
+        water: seen.calf.doing.water,
+      });
+    }
+  }
+
+  /**
+   * Has the calf do what its mind chose, as of now, and writes the turn
+   * down. What it sang is marked for Kotako only if it was down at the edge
+   * to be heard.
+   */
+  #endCalfTurn(
+    made: CalfMade,
+    day: number,
+    { spend, startedAt }: { spend: Spend | null; startedAt: number }
+  ): void {
+    const real = Date.now();
+    const at = readClock(this.#clock(real), real);
+    const tended = tendCalf(loadCalf(this.#sql) ?? createCalfState(at), at);
+    const turned = applyCalfTurn(tended.state, made, at);
+    const { calf } = turned.state;
+
+    this.ctx.storage.transactionSync(() => {
+      saveCalf(this.#sql, turned.state);
+      appendCalfEvents(this.#sql, tended.events);
+      appendCalfEvents(this.#sql, turned.events, isCalfDown(calf));
+      logCalfTurn(this.#sql, {
+        accepted: turned.accepted,
+        action: turned.label,
+        at,
+        day,
+        energy: energyOf(calf),
+        error: null,
+        mood: moodOf(calf),
+        ms: real - startedAt,
+        ok: true,
+        realAt: startedAt,
+        spend,
+        thought: made.thought,
+        water: calf.doing.water,
+      });
+    });
+    this.#publish();
+  }
+
+  /**
+   * Tells Kotako, and viewers, what the calf has sung down at the edge. It
+   * is told as news, so the mind hears of it at its next turn. Nothing is
+   * told while a heartbeat is running, which keeps its own copy of the news.
+   */
+  tellCalf(at: number): boolean {
+    const loop = loadLoop(this.#sql);
+    const sung = this.#beating === null ? untoldSongs(this.#sql) : [];
+
+    if (loop === null || sung.length === 0) {
+      return false;
+    }
+
+    const news = sung.map((song) => newsOfCalf(song, at));
+    this.ctx.storage.transactionSync(() => {
+      appendEvents(this.#sql, news);
+      saveLoop(this.#sql, { ...loop, inbox: [...loop.inbox, ...news] });
+
+      for (const song of sung) {
+        markSongTold(this.#sql, song.id, at);
+      }
     });
     this.#publish();
 
@@ -1536,10 +1961,22 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   }
 
   /** Who Kotako is signed in to X as, if X is set up and Kotako is signed in. */
-  #signedIn(): (XAccount & { since: number }) | null {
-    const { account, tokens } = loadX(this.#sql);
+  #signedIn(kept = loadX(this.#sql)): (XAccount & { since: number }) | null {
+    const app = this.#x();
+    const { account, tokens } = kept;
 
-    return this.#x() === null || tokens === null ? null : account;
+    return app !== null &&
+      tokens !== null &&
+      account !== null &&
+      sameHandle(account.handle, app.handle)
+      ? account
+      : null;
+  }
+
+  /** Any answer still on its way from X belongs to the old session. */
+  #replaceXSession(): void {
+    this.#xSession += 1;
+    this.#renewing = null;
   }
 
   /**
@@ -1582,12 +2019,14 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     const state = randomWord();
     const verifier = randomWord();
     const redirect = `${origin}${X_CALLBACK}`;
-    const challenge = await challengeFor(verifier);
 
+    this.#xAttempt += 1;
     saveX(this.#sql, {
       ...loadX(this.#sql),
       signingIn: { redirect, state, until: Date.now() + SIGN_IN_MS, verifier },
     });
+
+    const challenge = await challengeFor(verifier);
 
     return {
       ok: true,
@@ -1618,6 +2057,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     }
 
     // The ticket is good once, however this goes.
+    const attempt = this.#xAttempt;
     saveX(this.#sql, { ...kept, signingIn: null });
 
     if (code === "") {
@@ -1631,12 +2071,21 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         Date.now()
       );
 
+      if (attempt !== this.#xAttempt) {
+        return "expired";
+      }
+
       const account = await whoAmI(app.ask, tokens.access);
+
+      if (attempt !== this.#xAttempt) {
+        return "expired";
+      }
 
       if (!sameHandle(account.handle, app.handle)) {
         return "wrong";
       }
 
+      this.#replaceXSession();
       saveX(this.#sql, {
         ...loadX(this.#sql),
         // Only what is written to Kotako from now on is read, unless an
@@ -1664,6 +2113,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     const app = this.#x();
     const kept = loadX(this.#sql);
 
+    this.#xAttempt += 1;
+    this.#replaceXSession();
     saveX(this.#sql, {
       ...kept,
       account: null,
@@ -1690,6 +2141,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
    * not be reached, it is tried again the next time a token is wanted.
    */
   async #renew(app: XApp, before: Tokens): Promise<string | null> {
+    const session = this.#xSession;
+
     try {
       const { refresh } = before;
 
@@ -1704,10 +2157,18 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         before.media === true
       );
 
+      if (session !== this.#xSession) {
+        return null;
+      }
+
       saveX(this.#sql, { ...loadX(this.#sql), tokens, trouble: null });
 
       return tokens.access;
     } catch (error) {
+      if (session !== this.#xSession) {
+        return null;
+      }
+
       const why = whyOf(error);
       const kept = loadX(this.#sql);
 
@@ -1737,9 +2198,10 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
    */
   async #xAccess(): Promise<string | null> {
     const app = this.#x();
-    const { tokens } = loadX(this.#sql);
+    const kept = loadX(this.#sql);
+    const { tokens } = kept;
 
-    if (app === null || tokens === null) {
+    if (app === null || tokens === null || this.#signedIn(kept) === null) {
       return null;
     }
 
@@ -1748,11 +2210,14 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     }
 
     this.#renewing ??= this.#renew(app, tokens);
+    const renewal = this.#renewing;
 
     try {
-      return await this.#renewing;
+      return await renewal;
     } finally {
-      this.#renewing = null;
+      if (this.#renewing === renewal) {
+        this.#renewing = null;
+      }
     }
   }
 
@@ -1791,11 +2256,19 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     let media: string | null = null;
 
     try {
+      const session = this.#xSession;
+
       const access =
         this.#restUntil(Date.now()) === null ? await this.#xAccess() : null;
 
-      if (access === null) {
+      if (
+        access === null ||
+        session !== this.#xSession ||
+        this.#restUntil(Date.now()) !== null
+      ) {
         error = "Kotako is not signed in to X, or is being kept in bed.";
+      } else if (next.mention !== null && !canAnswer(this.#sql, next.mention)) {
+        error = "The person who wrote is no longer taking answers.";
       } else {
         media = await this.#putUp(access, next);
         post = await sendPost(this.#xAsk, access, {
@@ -1864,6 +2337,566 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   }
 
   /**
+   * The post office Kotako writes through, the domain Kotako is on its
+   * roster as and Kotako's key, if the settings for them are all given.
+   * Null means there is no post, and nothing here ever asks a post office
+   * for anything.
+   */
+  #mail(): MailSettings | null {
+    const office: string = this.env.MAIL_OFFICE;
+    const domain: string = this.env.MAIL_DOMAIN;
+
+    return readMailSettings(office, domain, this.env.MAIL_KEY);
+  }
+
+  /** Swaps how the post office is asked for things. Only tests do this. */
+  useMail(ask: AskOffice): void {
+    this.#officeAsk = ask;
+  }
+
+  /**
+   * What Kotako has to hand to use the post office. Null if the key Kotako
+   * was given is no key, which is noted as what is wrong.
+   */
+  async #door(mail: MailSettings): Promise<Door | null> {
+    this.#mailKey ??= privateKeyFrom(mail.key);
+    const key = await this.#mailKey;
+
+    if (key === null) {
+      this.#noteMail("The key in MAIL_KEY is not the private half of a key.");
+
+      return null;
+    }
+
+    return {
+      ask: this.#officeAsk,
+      domain: mail.domain,
+      key,
+      office: mail.office,
+    };
+  }
+
+  /** Notes what went wrong when the post office was asked for something. */
+  #noteMail(why: string): void {
+    saveMail(this.#sql, {
+      ...loadMail(this.#sql),
+      trouble: { at: Date.now(), why },
+    });
+    warn(`The post: ${why}`);
+  }
+
+  /**
+   * Who there is for Kotako to write to: the others on the roster of a post
+   * office that has Kotako on it too. Nobody, where there is no post.
+   */
+  #penFriends(): readonly Listed[] {
+    const mail = this.#mail();
+    const { creatures } = loadMail(this.#sql);
+
+    return mail !== null && isListed(creatures, mail.domain)
+      ? othersOn(creatures, mail.domain)
+      : [];
+  }
+
+  /**
+   * How many letters wait under the Mooring's block for Kotako to collect.
+   * None, where there is no post.
+   */
+  #lettersIn(): number {
+    return this.#mail() === null ? 0 : lettersWaiting(this.#sql);
+  }
+
+  /**
+   * Starts asking the post office who is on its roster and what has been
+   * written to Kotako, if it is time to, and returns without waiting for
+   * the answer. Asking costs nothing, but each letter taken in is looked
+   * at, which does. So nothing is asked for that there is nothing to look
+   * at it with, or while Kotako is paused or the day's money is spent.
+   *
+   * It goes by real time, which is given so that the tests can choose it.
+   */
+  checkMail(real: number = Date.now()): boolean {
+    const world = loadWorld(this.#sql);
+    const mail = this.#mail();
+    const kept = loadMail(this.#sql);
+
+    if (
+      world === null ||
+      mail === null ||
+      this.#collecting !== null ||
+      real - kept.askedAt < MAIL_EVERY_MS ||
+      this.#judgeFor() === null ||
+      this.#restUntil(real) !== null
+    ) {
+      return false;
+    }
+
+    // It has been asked now, whatever comes of the asking.
+    saveMail(this.#sql, { ...kept, askedAt: real });
+    this.#collecting = settle(
+      this.runFiber("mail", () => this.#collect(mail, real)),
+      "Collecting Kotako's mail failed.",
+      () => {
+        this.#collecting = null;
+      }
+    );
+
+    return true;
+  }
+
+  /**
+   * Asks the post office who is on its roster, and for what has been
+   * written to Kotako since the last letter taken in. A Kotako that is not
+   * on the roster has no mail to ask for.
+   */
+  async #collect(mail: MailSettings, real: number): Promise<void> {
+    const door = await this.#door(mail);
+
+    if (door === null) {
+      return;
+    }
+
+    const creatures = await readCreatures(door);
+
+    if (creatures === null) {
+      this.#noteMail("The post office could not say who is on its roster.");
+
+      return;
+    }
+
+    const letters = isListed(creatures, mail.domain)
+      ? await collectMail(door, loadMail(this.#sql).after)
+      : [];
+
+    if (letters === null) {
+      saveMail(this.#sql, { ...loadMail(this.#sql), creatures });
+      this.#noteMail("The post office could not hand over Kotako's mail.");
+
+      return;
+    }
+
+    this.ctx.storage.transactionSync(() => {
+      let { after } = loadMail(this.#sql);
+
+      // Oldest first, and no further than there is room for. What is left
+      // stays at the post office, to be asked for again.
+      for (const letter of letters) {
+        if (!this.#takeLetterIn(letter, creatures, mail.domain, real)) {
+          break;
+        }
+
+        after = Math.max(after, letter.id);
+      }
+
+      saveMail(this.#sql, {
+        ...loadMail(this.#sql),
+        after,
+        creatures,
+        trouble: null,
+      });
+    });
+  }
+
+  /**
+   * Writes down one letter to Kotako: to be looked at, or let go at the
+   * door. Nobody has more than a few letters looked at in a day, however
+   * many they write, and what is let go is kept without its words. It
+   * answers false, and writes nothing, if there is no room for a letter
+   * that would be looked at: enough are held already, or the day's share
+   * has been looked at.
+   */
+  #takeLetterIn(
+    letter: Letter,
+    creatures: readonly Listed[],
+    me: string,
+    real: number
+  ): boolean {
+    const sifted = siftLetter(letter, creatures, me);
+    const today = spendingDayStart(real);
+
+    if (!sifted.take) {
+      takeLetter(this.#sql, {
+        domain: clip(letter.from, DOMAIN_KEPT),
+        id: letter.id,
+        name: null,
+        realAt: real,
+        text: null,
+        why: sifted.why,
+      });
+
+      return true;
+    }
+
+    // A writer's letters past their share are let go without waiting on
+    // room, so that one who writes a great many holds nobody else's up.
+    const crowded =
+      lettersLookedAtFrom(this.#sql, sifted.domain, today) >=
+      LETTERS_PER_WRITER;
+
+    const full =
+      lettersLookedAtSince(this.#sql, today) >= LETTERS_READ_PER_DAY ||
+      lettersHeld(this.#sql) >= LETTERS_HELD;
+
+    if (full && !crowded) {
+      return false;
+    }
+
+    takeLetter(this.#sql, {
+      domain: sifted.domain,
+      id: letter.id,
+      name: crowded ? null : sifted.name,
+      realAt: real,
+      text: crowded ? null : sifted.text,
+      why: crowded ? "crowded" : null,
+    });
+
+    return true;
+  }
+
+  /**
+   * Starts looking at the next letter to Kotako, if there is one and
+   * something to look at it with, and returns without waiting.
+   *
+   * It goes by real time, which is given so that the tests can choose it.
+   */
+  startLooking(real: number = Date.now()): boolean {
+    const world = loadWorld(this.#sql);
+    const judge = world === null ? null : this.#judgeFor();
+
+    if (
+      world === null ||
+      judge === null ||
+      this.#looking !== null ||
+      this.#restUntil(real) !== null
+    ) {
+      return false;
+    }
+
+    const next = nextLetter(this.#sql, real, LETTER_RETRY_MS);
+
+    if (next === null) {
+      return false;
+    }
+
+    beginLooking(this.#sql, next.id);
+    this.#mind ??= this.#createMind(world.seed);
+    const { moderate } = this.#mind;
+    this.#looking = settle(
+      this.runFiber("letter-in", () => this.#lookAt(judge, moderate, next)),
+      "Looking at a letter to Kotako failed.",
+      () => {
+        this.#looking = null;
+      }
+    );
+
+    return true;
+  }
+
+  /**
+   * Looks at one letter to Kotako, as a note on the doorstep is looked at.
+   * Whoever wrote it is on the post office's roster, and its words are a
+   * stranger's all the same. They are checked first, with the check that
+   * Kotako's own words get. What passes goes to the judge that looks at
+   * gifts, as a note, and only a letter the judge would have Kotako keep
+   * is ever left under the Mooring's block for Kotako.
+   */
+  async #lookAt(
+    judge: Judge,
+    moderate: Moderate,
+    letter: Arrived
+  ): Promise<void> {
+    let spend: Spend | null = null;
+    let why: DroppedLetter | null = "unfit";
+    let failed = false;
+
+    try {
+      if (await isFitToShow(moderate, `${letter.name}: ${letter.text}`)) {
+        const judging = await judge(
+          {
+            from: letter.name,
+            kind: "note",
+            note: letter.text,
+            picture: null,
+          },
+          AbortSignal.timeout(JUDGE_LIMIT_MS)
+        );
+
+        ({ spend } = judging);
+        const { outcome } = judging.judged;
+        why = outcome === "kept" ? null : outcome;
+      }
+    } catch (error) {
+      failed = true;
+      spend = error instanceof TurnError ? error.spend : spend;
+      warn(`Looking at a letter to Kotako failed: ${whyOf(error)}`);
+    }
+
+    endLooking(this.#sql, letter.id, {
+      attempts: LETTER_ATTEMPTS,
+      failed,
+      realAt: Date.now(),
+      spend,
+      why,
+    });
+    this.#publish();
+  }
+
+  /**
+   * Has Kotako take the letters out of the hollow under the Mooring's
+   * block, if Kotako is at the Mooring and awake, and tells Kotako and
+   * viewers what each says. It is told as news, and never while a heartbeat
+   * is running. As with a gift, the mind is due a turn at once to hear of
+   * it. What Kotako read long enough ago and never answered is let go.
+   *
+   * What has waited too long is judged by real time, which is given so that
+   * the tests can choose it.
+   */
+  tellLetters(at: number, real: number = Date.now()): boolean {
+    lapseLetters(this.#sql, real - LETTER_WAITS_MS);
+
+    const world = loadWorld(this.#sql);
+    const loop = loadLoop(this.#sql);
+    const mail = this.#mail();
+
+    if (
+      world === null ||
+      loop === null ||
+      mail === null ||
+      this.#beating !== null
+    ) {
+      return false;
+    }
+
+    // Where Kotako has got to by now, as the doorstep is looked at.
+    const { activity } = advanceWorld(world, at).world.creature;
+    const there = atPost(activity) && !isSleepTime(at);
+    const found = there ? waitingLetters(this.#sql) : [];
+
+    if (found.length === 0) {
+      return false;
+    }
+
+    const news = found.map((letter) =>
+      newsOfLetter(
+        {
+          before: lastWrittenTo(this.#sql, letter.domain),
+          link: threadLink(mail.office, mail.domain, letter.domain),
+          name: letter.name,
+          text: letter.text,
+        },
+        at
+      )
+    );
+
+    this.ctx.storage.transactionSync(() => {
+      appendEvents(this.#sql, news);
+      saveLoop(this.#sql, {
+        ...loop,
+        inbox: [...loop.inbox, ...news],
+        nextBeatAt:
+          loop.failures === 0 ? Math.min(loop.nextBeatAt, at) : loop.nextBeatAt,
+      });
+
+      for (const letter of found) {
+        markLetterRead(this.#sql, letter.id, { at, realAt: real });
+      }
+    });
+    this.#publish();
+
+    return true;
+  }
+
+  /**
+   * Starts posting the next letter Kotako wrote, once Kotako has finished
+   * writing it, and returns without waiting for it. A letter is marked as
+   * being posted before the post office is asked, so that one cut short by
+   * a restart is never posted a second time.
+   */
+  startMail(at: number): boolean {
+    const mail = this.#mail();
+
+    const next =
+      mail === null || this.#mailing !== null
+        ? null
+        : nextLetterOut(this.#sql, at - WRITE_SECONDS * SECOND);
+
+    if (mail === null || next === null) {
+      return false;
+    }
+
+    beginPosting(this.#sql, next.id);
+    this.#mailing = settle(
+      this.runFiber("letter", () => this.#post(mail, next)),
+      "Posting a letter of Kotako's failed.",
+      () => {
+        this.#mailing = null;
+      }
+    );
+
+    return true;
+  }
+
+  /**
+   * Posts one letter and notes the number the post office gave it, or why
+   * it did not go. Nothing goes out while Kotako is paused or the day's
+   * money is spent.
+   */
+  async #post(mail: MailSettings, next: QueuedLetter): Promise<void> {
+    let letter: number | null = null;
+    let error: string | null = "Posting it was cut short.";
+
+    try {
+      const door =
+        this.#restUntil(Date.now()) === null ? await this.#door(mail) : null;
+
+      if (door === null) {
+        error = "Kotako has no key to sign a letter, or is being kept in bed.";
+      } else {
+        const posted = await postLetter(door, {
+          body: next.text,
+          id: crypto.randomUUID(),
+          now: Date.now(),
+          to: next.domain,
+        });
+
+        if (posted.ok) {
+          letter = posted.letter.id;
+          error = null;
+        } else {
+          error = `The post office would not take a letter: ${clip(posted.why, WHY_KEPT)}.`;
+          this.#noteMail(error);
+        }
+      }
+    } finally {
+      endPosting(this.#sql, next.id, { error, letter });
+    }
+  }
+
+  /** Waits for whatever is being asked of the post office, or looked at from it. */
+  async whenMail(): Promise<void> {
+    await Promise.all([this.#mailing, this.#collecting, this.#looking]);
+  }
+
+  /**
+   * Tells Kotako, and viewers, what became of any letter Kotako wrote. It
+   * is told as news, as what Kotako reads is, and never while a heartbeat
+   * is running.
+   */
+  tellMailed(at: number): boolean {
+    const loop = loadLoop(this.#sql);
+    const mail = this.#mail();
+
+    const over =
+      this.#beating === null && mail !== null ? untoldPosted(this.#sql) : [];
+
+    if (loop === null || mail === null || over.length === 0) {
+      return false;
+    }
+
+    const news = over.map((posted) =>
+      newsOfPosted(
+        {
+          link: threadLink(mail.office, mail.domain, posted.domain),
+          name: posted.name,
+          sent: posted.letter !== null,
+          text: posted.text,
+        },
+        at
+      )
+    );
+
+    this.ctx.storage.transactionSync(() => {
+      appendEvents(this.#sql, news);
+      saveLoop(this.#sql, { ...loop, inbox: [...loop.inbox, ...news] });
+
+      for (const posted of over) {
+        markPostedTold(this.#sql, posted.id, at);
+      }
+    });
+    this.#publish();
+
+    return true;
+  }
+
+  /**
+   * What there is to do by post, for a Kotako with anyone to write to: who
+   * they are, how many of the day's letters are left, and whose letters
+   * Kotako has read and not answered.
+   */
+  #mailFor(observation: Observation): Observation["mail"] {
+    const friends = this.#penFriends();
+
+    if (friends.length === 0) {
+      return null;
+    }
+
+    return {
+      creatures: friends.map((friend) => nameOf(friend)),
+      lettersLeft: Math.max(
+        0,
+        LETTERS_PER_DAY - lettersWrittenOn(this.#sql, observation.day)
+      ),
+      unanswered: unansweredLetters(this.#sql).map(({ name, text }) => ({
+        from: name,
+        text,
+      })),
+    };
+  }
+
+  /**
+   * Why Kotako cannot write a letter just now, as Kotako is told it, or
+   * null if Kotako can. The world has already said the words could go in
+   * one. This says whether there is anyone by that name to write to, any
+   * post going out, and any of the day's letters left.
+   */
+  #unwritable(
+    action: Extract<Action, { type: "write" }>,
+    day: number
+  ): string | null {
+    const mail = this.#mail();
+    const friends = this.#penFriends();
+
+    if (mail === null || friends.length === 0) {
+      return "Nothing is going up the buoy's chain just now.";
+    }
+
+    const { creatures } = loadMail(this.#sql);
+
+    if (findCreature(action.to, creatures, mail.domain) === null) {
+      return `There is nobody of that name to write to. You can write to ${namesIn(friends.map((friend) => nameOf(friend)))}.`;
+    }
+
+    if (lettersWrittenOn(this.#sql, day) >= LETTERS_PER_DAY) {
+      return "You have written all your letters for today.";
+    }
+
+    return setOutLetter(action.text) === null
+      ? "The post office would not take that letter as it is written."
+      : null;
+  }
+
+  /** Kotako's post, for the admin page. */
+  #mailSeen(real: number, day: number): MailSeen {
+    const mail = this.#mail();
+    const { creatures, trouble } = loadMail(this.#sql);
+
+    return {
+      creatures:
+        mail === null
+          ? []
+          : othersOn(creatures, mail.domain).map((other) => nameOf(other)),
+      domain: mail?.domain ?? null,
+      listed: mail !== null && isListed(creatures, mail.domain),
+      office: mail?.office ?? null,
+      read: lettersTakenSince(this.#sql, spendingDayStart(real)),
+      trouble,
+      unanswered: unansweredLetters(this.#sql).length,
+      waiting: lettersWaiting(this.#sql),
+      written: lettersWrittenOn(this.#sql, day),
+    };
+  }
+
+  /**
    * Tells Kotako, and viewers, what became of anything Kotako wrote for X. It
    * is told as news, as what Kotako reads is, and never while a heartbeat is
    * running.
@@ -1916,6 +2949,18 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   }
 
   /**
+   * Count every post X hands over, even one already seen. Older worlds
+   * have only the posts themselves to count from.
+   */
+  #readsToday(real: number, kept: XState): number {
+    const day = spendingDayStart(real);
+
+    return kept.reads?.day === day
+      ? kept.reads.count
+      : mentionsReadSince(this.#sql, day);
+  }
+
+  /**
    * Starts asking X what has been written to Kotako, if it is time to, and
    * returns without waiting for the answer. X charges for every post it
    * hands over, so it is asked for only so many at a time, and not at all
@@ -1928,8 +2973,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
    */
   checkMentions(real: number = Date.now()): boolean {
     const world = loadWorld(this.#sql);
-    const me = this.#signedIn();
     const kept = loadX(this.#sql);
+    const me = this.#signedIn(kept);
 
     if (
       world === null ||
@@ -1937,10 +2982,14 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       this.#asking !== null ||
       real - kept.askedAt < MENTIONS_EVERY_MS ||
       this.#judgeFor() === null ||
-      this.#restUntil(real) !== null ||
-      mentionsReadSince(this.#sql, spendingDayStart(real)) >=
-        MENTIONS_READ_PER_DAY
+      this.#restUntil(real) !== null
     ) {
+      return false;
+    }
+
+    const read = this.#readsToday(real, kept);
+
+    if (MENTIONS_READ_PER_DAY - read < MENTIONS_MINIMUM) {
       return false;
     }
 
@@ -1948,7 +2997,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     // tried once: if it comes to nothing, an admin can ask for it again.
     saveX(this.#sql, { ...kept, askedAt: real, backTo: null });
     this.#asking = settle(
-      this.runFiber("mentions", () => this.#ask(me, real, kept.backTo)),
+      this.runFiber("mentions", () => this.#ask(me, real, kept.backTo, read)),
       "Reading what was written to Kotako on X failed.",
       () => {
         this.#asking = null;
@@ -1967,10 +3016,17 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   async #ask(
     me: XAccount & { since: number },
     real: number,
-    backTo: number | null
+    backTo: number | null,
+    read: number
   ): Promise<void> {
     try {
+      const session = this.#xSession;
       const access = await this.#xAccess();
+
+      if (access === null || session !== this.#xSession) {
+        return;
+      }
+
       const { sinceId } = loadX(this.#sql);
 
       const asked =
@@ -1978,14 +3034,20 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
           ? { sinceId, startAt: me.since }
           : { endAt: me.since, sinceId: null, startAt: backTo };
 
-      const { newestId, posts } =
-        access === null
-          ? { newestId: null, posts: [] }
-          : await readMentions(this.#xAsk, access, {
-              ...asked,
-              most: MENTIONS_ASKED,
-              userId: me.id,
-            });
+      const { newestId, posts } = await readMentions(this.#xAsk, access, {
+        ...asked,
+        most: Math.min(MENTIONS_ASKED, MENTIONS_READ_PER_DAY - read),
+        userId: me.id,
+      });
+
+      const reads = { count: read + posts.length, day: spendingDayStart(real) };
+
+      if (session !== this.#xSession) {
+        // The old account's words go no further. The reads still cost us.
+        saveX(this.#sql, { ...loadX(this.#sql), reads });
+
+        return;
+      }
 
       this.ctx.storage.transactionSync(() => {
         // X hands them over newest first. Whoever wrote first is looked at
@@ -1998,6 +3060,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         // and is not where the usual reading goes on from.
         saveX(this.#sql, {
           ...loadX(this.#sql),
+          reads,
           sinceId: backTo === null ? (newestId ?? sinceId) : sinceId,
         });
       });
@@ -2188,8 +3251,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
     const written = writtenOn(this.#sql, observation.day);
 
-    const readyAt =
-      (written.postedAt ?? Number.NEGATIVE_INFINITY) + POST_REST_MS;
+    const readyAt = postReadyAt(written.postedAt);
 
     return {
       lastPostSeconds:
@@ -2237,6 +3299,14 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       return this.#noFish(at);
     }
 
+    if (action.type === "write_to_calf") {
+      return this.#noCalf(day);
+    }
+
+    if (action.type === "write") {
+      return this.#unwritable(action, day);
+    }
+
     if (action.type !== "post" && action.type !== "reply") {
       return null;
     }
@@ -2255,12 +3325,38 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       return "You have written all your posts for today.";
     }
 
-    const readyAt =
-      (written.postedAt ?? Number.NEGATIVE_INFINITY) + POST_REST_MS;
+    const readyAt = postReadyAt(written.postedAt);
 
     return readyAt > at
       ? `You wrote a post not long ago. Give it another ${describeSpan(readyAt - at)}.`
       : null;
+  }
+
+  /**
+   * Why Kotako cannot write to the whale's calf, or null if Kotako can. The
+   * world has already said Kotako is where the calf comes down. This says
+   * whether the calf has a mind to read with, whether it is down there just
+   * now, and whether the day's lines are used up.
+   */
+  #noCalf(day: number): string | null {
+    if (this.#calfFor() === null) {
+      return `${CALF_NAME} is too far off to make out your ink just now.`;
+    }
+
+    if (!this.#calfDown()) {
+      return `${CALF_NAME} is not down at the edge just now.`;
+    }
+
+    return calfLinesOn(this.#sql, day) >= CALF_LINES_A_DAY
+      ? `${CALF_NAME} has had enough of reading for today.`
+      : null;
+  }
+
+  /** Whether the calf is down at the edge of the Drop-off, as last kept. */
+  #calfDown(): boolean {
+    const state = loadCalf(this.#sql);
+
+    return state !== null && isCalfDown(state.calf);
   }
 
   /** Why Kotako cannot play with the fish, or null if there are some about. */
@@ -2277,7 +3373,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
   /** Kotako's name on X, for the admin page. */
   #xSeen(real: number, day: number): XSeen {
-    const { account, trouble } = loadX(this.#sql);
+    const kept = loadX(this.#sql);
+    const account = this.#signedIn(kept);
     const written = writtenOn(this.#sql, day);
 
     return {
@@ -2287,9 +3384,9 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
           : { handle: account.handle, since: account.since },
       handle: this.#x()?.handle ?? null,
       posts: written.posts,
-      read: mentionsReadSince(this.#sql, spendingDayStart(real)),
+      read: this.#readsToday(real, kept),
       replies: written.replies,
-      trouble,
+      trouble: kept.trouble,
       waiting: waitingMentions(this.#sql).length,
     };
   }
@@ -3374,6 +4471,42 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     return this.#reader;
   }
 
+  /**
+   * The mind of the whale's calf: one of DeepSeek's models, if there is a
+   * key for it and a known model to use it with, and if Kotako's own mind
+   * is on a model, since what the calf thinks and sings is checked as
+   * Kotako's words are. Otherwise it has none, and goes by the stand-in.
+   */
+  #calfFor(): CalfMind | null {
+    if (this.#calf === undefined) {
+      const key = this.env.DEEPSEEK_API_KEY;
+      const model: string = this.env.CALF_MODEL;
+      const price = DEEPSEEK_PRICES.get(model);
+      const awake = this.#claude() !== null && PRICES.has(this.env.MIND_MODEL);
+      this.#calf =
+        key && price && awake
+          ? createCalfMind({
+              model,
+              price,
+              service: { ask: this.#deepSeekAsk, key },
+            })
+          : null;
+    }
+
+    return this.#calf;
+  }
+
+  /** Swaps the calf's mind for something else. Only tests do this. */
+  useCalf(calf: CalfMind): void {
+    this.#calf = calf;
+  }
+
+  /** Swaps how DeepSeek is asked for something else. Only tests do this. */
+  useDeepSeek(ask: Ask): void {
+    this.#deepSeekAsk = ask;
+    this.#calf = undefined;
+  }
+
   /** Swaps what looks things up for something else. Only tests do this. */
   useReader(reader: Reader): void {
     this.#reader = reader;
@@ -3419,8 +4552,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     return world === null
       ? null
       : {
-          things: madeThings(this.#sql, MADE_SHOWN).map((row) =>
-            madeView(row, world.creature)
+          things: madeThings(this.#sql, MADE_SHOWN, world.display).map((row) =>
+            madeView(row, world.creature, world.display)
           ),
           total: madeCount(this.#sql),
         };
@@ -3486,7 +4619,10 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       },
       // A Kotako signed in to X is offered what is done there, under the name
       // it is signed in as, and a drawing with a post where one can be had.
+      // And one with anyone to write to by post is offered that.
       abilities: () => ({
+        calf: this.#calfFor() !== null,
+        mail: this.#penFriends().length > 0,
         pictures: this.#drawsForPosts(seed),
         x: this.#signedIn()?.handle ?? null,
       }),
@@ -3538,9 +4674,16 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
         if (step.done !== null) {
           recordAction(this.#sql, step.done);
+
+          if (step.done.action.type === "arrange" && step.done.result.ok) {
+            putAway(this.#sql, world.display, step.done.action, step.done.at);
+          }
+
           this.#queueLook(step);
+          this.#queueCalf(step);
           this.#queueMake(step);
           this.#queuePost(step);
+          this.#queueLetter(step);
         }
 
         if (step.turn !== null) {
@@ -3567,6 +4710,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     await beat(world, loop, this.#mind, at, {
       barred: (action, when) =>
         this.#barred(action, when, dayNumber(world.creature, when)),
+      // The wait after a turn that fails is counted from when it failed.
+      now: () => this.#now(),
       progress: {
         resultOf: (callId) => findAction(this.#sql, callId),
         save,
@@ -3596,8 +4741,20 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
           curious: keenest(interests, observation.day, CURIOUS_SHOWN),
           lasting: lastingOf(interests, observation.day, LASTING_SHOWN),
           made: madeTitles(this.#sql, MADE_RECALLED),
+          stored:
+            observation.landmark === null &&
+            spotsAt(observation.place).length > 0
+              ? inBox(this.#sql, world.display, observation.day, world.search)
+              : [],
           madeToday: thingMadeOn(this.#sql, observation.day),
+          // The calf is told of only where it has a mind of its own.
+          calf:
+            this.#calfFor() === null
+              ? null
+              : calfSeenFrom(observation, world, this.#calfDown()),
           fish: this.#fishFor(world, observation.at),
+          letters: this.#lettersIn() > 0,
+          mail: this.#mailFor(observation),
           x: this.#xFor(observation),
         };
       },
@@ -3620,6 +4777,66 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       day: dayNumber(step.world.creature, done.at),
       realAt: Date.now(),
       topic: done.action.topic,
+    });
+  }
+
+  /**
+   * Puts the letter Kotako sat down to write in the queue to be posted, set
+   * out as the post office takes it. Whatever its reader had written to
+   * Kotako is answered by it.
+   */
+  #queueLetter(step: Step): void {
+    const { done } = step;
+    const mail = this.#mail();
+
+    if (
+      done === null ||
+      !done.result.ok ||
+      done.action.type !== "write" ||
+      mail === null
+    ) {
+      return;
+    }
+
+    const to = findCreature(
+      done.action.to,
+      loadMail(this.#sql).creatures,
+      mail.domain
+    );
+
+    // A letter to nobody is never posted. The server said there was
+    // somebody of that name before the world was asked.
+    if (to !== null) {
+      queueLetter(this.#sql, {
+        at: done.at,
+        callId: done.callId,
+        day: dayNumber(step.world.creature, done.at),
+        domain: to.domain,
+        name: nameOf(to),
+        realAt: Date.now(),
+        text: setOutLetter(done.action.text) ?? done.action.text.trim(),
+      });
+    }
+  }
+
+  /** Puts the line Kotako wrote for the whale's calf in the queue for it. */
+  #queueCalf(step: Step): void {
+    const { done } = step;
+
+    if (
+      done === null ||
+      done.action.type !== "write_to_calf" ||
+      !done.result.ok
+    ) {
+      return;
+    }
+
+    queueCalfLine(this.#sql, {
+      at: done.at,
+      callId: done.callId,
+      day: dayNumber(step.world.creature, done.at),
+      realAt: Date.now(),
+      said: done.action.text.trim(),
     });
   }
 
@@ -3657,7 +4874,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       return;
     }
 
-    const written = tidyPost(done.action.text);
+    const written = writtenFor(done.action);
 
     const answers =
       done.action.type === "reply"
@@ -3677,7 +4894,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     const realAt = Date.now();
 
     // An answer with nothing to answer is never sent as a post of its own.
-    if (done.action.type === "post" || answers !== null) {
+    if (written.ok && (done.action.type === "post" || answers !== null)) {
       queuePost(this.#sql, {
         answers,
         at: done.at,
@@ -3685,7 +4902,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         day,
         picture,
         realAt,
-        text: written.ok ? written.text : done.action.text.trim(),
+        text: written.text,
       });
     }
 
@@ -3728,9 +4945,10 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
   /**
    * One day of the diary, for its page: today's, unless another is asked
-   * for. Null if there is no such day.
+   * for. It is Kotako's unless the calf's is asked for, whose days are told
+   * by Kotako's. Null if there is no such day.
    */
-  readDiary(day: number | null): DiaryPage | null {
+  readDiary(day: number | null, who: Resident = "kotako"): DiaryPage | null {
     const world = loadWorld(this.#sql);
 
     if (world === null) {
@@ -3744,16 +4962,21 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       return null;
     }
 
+    const from = dayBeganAt(world.creature, wanted);
+    const to = dayBeganAt(world.creature, wanted + 1);
+
     return {
       day: wanted,
-      entries: diaryOf(
-        thoughtsOn(this.#sql, wanted),
-        eventsBetween(
-          this.#sql,
-          dayBeganAt(world.creature, wanted),
-          dayBeganAt(world.creature, wanted + 1)
-        )
-      ),
+      entries:
+        who === "calf"
+          ? diaryOf(
+              calfThoughtsOn(this.#sql, wanted),
+              calfEventsBetween(this.#sql, from, to)
+            )
+          : diaryOf(
+              thoughtsOn(this.#sql, wanted),
+              eventsBetween(this.#sql, from, to)
+            ),
       today,
     };
   }
@@ -3845,6 +5068,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     forgetSources(this.#sql, today);
     // What strangers wrote to Kotako on X is not kept for ever either.
     forgetMentions(this.#sql, today - MENTIONS_KEPT_DAYS * REAL_DAY_MS);
+    // Nor are the letters other creatures wrote, once they are done with.
+    forgetLetters(this.#sql, today - LETTERS_KEPT_DAYS * REAL_DAY_MS);
     // Nor what the fish did, once it no longer counts against anyone.
     pruneDoings(this.#sql, today - REAL_DAY_MS);
 
@@ -4061,10 +5286,13 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       ["heartbeat", this.#beating],
       ["sleep", this.#sleeping],
       ["read", this.#reading],
+      ["calf", this.#singing],
       ["gift", this.#judging],
       ["make", this.#making],
       ["post", this.#posting],
       ["mentions", this.#asking ?? this.#weighing],
+      ["letter", this.#mailing],
+      ["mail", this.#collecting ?? this.#looking],
     ];
 
     return under.flatMap(([name, work]) => (work === null ? [] : [name]));
@@ -4134,6 +5362,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       },
       loop: this.#loopSeen(loop),
       models: {
+        calf: this.env.CALF_MODEL,
         judge: this.env.JUDGE_MODEL,
         maker: this.env.MAKER_MODEL,
         mind: this.env.MIND_MODEL,
@@ -4153,6 +5382,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
             ? null
             : { day: mind.day, id: mind.sessionId, stale: mind.stale },
       },
+      mail: this.#mailSeen(real, dayNumber(world.creature, at)),
       watch: this.#watchSeen(real),
       x: this.#xSeen(real, dayNumber(world.creature, at)),
     };
@@ -4167,12 +5397,27 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       return;
     }
 
+    const calf = loadCalf(this.#sql);
+
     this.setState({
+      calf:
+        calf === null
+          ? undefined
+          : {
+              calf: calf.calf,
+              said: calf.said,
+              thought: calf.thought,
+              turnedAt: calf.turnedAt,
+            },
       clockScale: this.#clockScale,
       creature: world.creature,
       events: recentEvents(this.#sql, VIEWER_EVENTS),
       coin: loadCoin(this.#sql).seen ?? undefined,
       gifts: giftsOnMap(this.#sql, GIFTS_SHOWN),
+      chest: chestLid(this.#sql, world.display),
+      display: world.display,
+      home: world.home,
+      letters: this.#lettersIn(),
       said: world.said,
       seed: world.seed,
       thought: loop.thought,

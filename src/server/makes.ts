@@ -1,6 +1,7 @@
 import { MAKE_PLACE } from "../world/activities.ts";
 import type { Creature } from "../world/creature.ts";
 import { dayNumber } from "../world/creature.ts";
+import type { Displayed } from "../world/home.ts";
 import { PLACES } from "../world/map.ts";
 import type { MadeThing } from "../world/pages.ts";
 import type { WorldEvent } from "../world/world.ts";
@@ -48,6 +49,7 @@ export type MadeRow = {
   width: number;
   height: number;
   told_at: number;
+  discarded_at: number | null;
 };
 
 /** The page that shows what Kotako has made. */
@@ -79,13 +81,27 @@ export const newsOfMake = (finished: Finished, at: number): WorldEvent => {
   };
 };
 
-export const madeView = (row: MadeRow, creature: Creature): MadeThing => ({
-  at: row.told_at,
-  day: dayNumber(creature, row.told_at),
-  height: row.height,
-  id: row.id,
-  shows: row.shows,
-  title: row.title,
-  what: row.what,
-  width: row.width,
-});
+export const madeView = (
+  row: MadeRow,
+  creature: Creature,
+  display: readonly Displayed[] = []
+): MadeThing => {
+  const piece = display.find(({ id }) => id === row.id);
+
+  return {
+    spot: row.discarded_at === null ? (piece?.spot ?? "stored") : "discarded",
+    ...(piece && { mount: piece.mount ?? "stand" }),
+    ...(piece?.since !== undefined && {
+      daysHere: dayNumber(creature, creature.at) - piece.since,
+      since: piece.since,
+    }),
+    at: row.told_at,
+    day: dayNumber(creature, row.told_at),
+    height: row.height,
+    id: row.id,
+    shows: row.shows,
+    title: row.title,
+    what: row.what,
+    width: row.width,
+  };
+};

@@ -12,13 +12,14 @@ import {
   describeFound,
   describeLasting,
   describeObservation,
+  describeUnanswered,
   describeWaiting,
   describeWonders,
   instructionsWith,
   parseAnswer,
 } from "./brief.ts";
 import type { Price, Usage } from "./cost.ts";
-import { costOf, runningCost } from "./cost.ts";
+import { addUsage, costOf, runningCost } from "./cost.ts";
 import type { Act, Mind, Spend, Turn } from "./mind.ts";
 import { TurnError } from "./mind.ts";
 import type { Moderate } from "./moderation.ts";
@@ -32,8 +33,8 @@ import {
   removeSession,
   removeStrays,
 } from "./sessions.ts";
-import type { TurnOutcome } from "./turn.ts";
-import { CutShortError, followTurn } from "./turn.ts";
+import type { FollowOptions, TurnOutcome } from "./turn.ts";
+import { CutShortError, followTurn, spoken } from "./turn.ts";
 
 /**
  * Kotako's mind as a long session on Claude Managed Agents. Each heartbeat is
@@ -174,6 +175,19 @@ const QUOTED_CHARACTERS = 200;
  * says what the turn produced in its place: how many items of each type,
  * and the last thing the agent said while it worked, if it said anything.
  */
+/** How many items of each type a turn produced, in words. */
+const countOf = (items: TurnOutcome["items"]): string => {
+  const counts = Object.entries(items)
+    .map(([type, count]) => `${count} ${type}`)
+    .join(", ");
+
+  return counts === "" ? "nothing" : counts;
+};
+
+/** Whether a turn ran to its end and left no answer. */
+const isUnanswered = (outcome: TurnOutcome): boolean =>
+  outcome.status === "completed" && outcome.text.trim() === "";
+
 export const unreadable = (
   reason: string,
   outcome: Pick<TurnOutcome, "commentary" | "items" | "text">
@@ -182,11 +196,7 @@ export const unreadable = (
     return `${reason} It was: ${outcome.text.slice(0, QUOTED_CHARACTERS)}`;
   }
 
-  const items = Object.entries(outcome.items)
-    .map(([type, count]) => `${count} ${type}`)
-    .join(", ");
-
-  const produced = `The turn ended with no answer. It produced: ${items === "" ? "nothing" : items}.`;
+  const produced = `The turn ended with no answer. It produced: ${countOf(outcome.items)}.`;
 
   return outcome.commentary === null
     ? produced
@@ -205,9 +215,12 @@ export const callIdFor = (heartbeat: number): string => `beat-${heartbeat}`;
 
 /** The news that is kept whole, each for itself, for the rest of the day. */
 const KEPT_WHOLE: ReadonlySet<WorldEventKind> = new Set([
+  "arranged",
+  "calf",
   "gift",
   "happened",
   "made",
+  "mailed",
   "posted",
   "read",
 ]);
@@ -306,6 +319,12 @@ const messageFor = (
     lines.push(waiting);
   }
 
+  const unanswered = fresh ? describeUnanswered(observation) : null;
+
+  if (unanswered !== null) {
+    lines.push(unanswered);
+  }
+
   if (fresh && earlier.length > 0) {
     lines.push(
       "Earlier today:",
@@ -342,6 +361,26 @@ const afterMove = (
       : [...state.thoughts, thought].slice(-CARRIED_THOUGHTS),
 });
 
+/** What a turn can be waiting for, in words that follow "waiting for". */
+const WAITS = {
+  acting: "its move to be made",
+  answer: "the answer",
+  idle: "the session to go idle",
+  listening: "the session's events to open",
+  opening: "a new session to open",
+  readBack: "the turn to be read back",
+  sending: "its message to be taken",
+  starting: "the turn before it to finish",
+  turn: "the turn to begin",
+} as const;
+
+/** Two turns' outcomes as one: the second's answer, and both their costs. */
+const both = (first: TurnOutcome, second: TurnOutcome): TurnOutcome => ({
+  ...second,
+  runningMs: first.runningMs + second.runningMs,
+  usage: addUsage(first.usage, second.usage),
+});
+
 /** Waits for some work to be over, whether or not it went well. */
 const quietly = async (work: Promise<unknown>): Promise<void> => {
   try {
@@ -355,21 +394,43 @@ const quietly = async (work: Promise<unknown>): Promise<void> => {
  * What the model chose, read from how its turn came out. A turn that failed
  * or whose answer cannot be read has chosen nothing, and still has its cost.
  */
-const decisionIn = (outcome: TurnOutcome, spend: Spend | null): Decision => {
+const decisionIn = (
+  outcome: TurnOutcome,
+  spend: Spend | null,
+  why: (reason: string) => string
+): Decision => {
   if (outcome.status !== "completed") {
-    throw new TurnError(outcome.error ?? "The turn failed.", spend);
+    throw new TurnError(why(outcome.error ?? "The turn failed."), spend);
   }
 
   const answer = parseAnswer(outcome.text);
 
   if (!answer.ok) {
-    throw new TurnError(unreadable(answer.reason, outcome), spend);
+    throw new TurnError(why(unreadable(answer.reason, outcome)), spend);
   }
 
   return answer.value;
 };
 
-export const createSessionMind = (options: SessionMindOptions): Mind => {
+/** The mind, and a way to wait for a session it left to be cleared away. */
+export interface SessionMind extends Mind {
+  whenTidied: () => Promise<void>;
+}
+
+export const createSessionMind = (options: SessionMindOptions): SessionMind => {
+  /** What the turn under way is waiting for, as of now. */
+  let waiting: string = WAITS.starting;
+
+  const waitFor = (what: string): void => {
+    waiting = what;
+  };
+
+  /**
+   * The clearing away of the last session left. Nothing waits for it, but
+   * the tests, which ask for it with `whenTidied`.
+   */
+  let tidying: Promise<void> = Promise.resolve();
+
   const { client, fixed, memory, model } = options;
   const { sessions: api } = client.beta;
   const rotateAt = options.rotateAtTokens ?? ROTATE_AT_TOKENS;
@@ -410,12 +471,15 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
   const runTurn = async (
     sessionId: string,
     text: string,
-    signal: AbortSignal | undefined
+    signal: AbortSignal | undefined,
+    wait: (what: string) => void = waitFor
   ): Promise<TurnOutcome> => {
     // The stream has to be open before the message goes, or the start of the
     // turn could be missed: it shows only what happens once it is open.
+    wait(WAITS.listening);
     const events = await api.events.stream(sessionId, {}, { signal });
 
+    wait(WAITS.sending);
     await api.events.send(
       sessionId,
       {
@@ -424,7 +488,46 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
       { signal }
     );
 
-    return await followTurn({ events });
+    wait(WAITS.turn);
+
+    const follow: FollowOptions = {
+      events,
+      onBegun: () => {
+        wait(WAITS.answer);
+      },
+      onSaid: () => {
+        wait(WAITS.idle);
+      },
+    };
+
+    return await followTurn(follow);
+  };
+
+  /**
+   * What the agent last said in a session after the last message it was
+   * sent: the answer to that message, as the session kept it.
+   */
+  const readBack = async (
+    sessionId: string,
+    signal: AbortSignal | undefined
+  ): Promise<string> => {
+    let said: string[] = [];
+
+    for await (const event of api.events.list(
+      sessionId,
+      { types: ["user.message", "agent.message"] },
+      { signal }
+    )) {
+      if (event.type === "user.message") {
+        said = [];
+      }
+
+      if (event.type === "agent.message") {
+        said.push(spoken(event.content));
+      }
+    }
+
+    return said.at(-1) ?? "";
   };
 
   /** Runs the turn in the session there is, or in a new one. */
@@ -438,6 +541,8 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     let sessionId = kept;
 
     if (sessionId === null) {
+      waitFor(WAITS.opening);
+
       const opened = await openSession({
         being,
         client,
@@ -452,6 +557,47 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     }
 
     return await runTurn(sessionId, text, signal);
+  };
+
+  /**
+   * Asks for a turn's answer. Now and then a turn may end with none on its
+   * stream, though it was written and paid for. So what the session kept
+   * of the turn is read back, and the answer taken from there if it is
+   * there. If it is not, the turn is over and the session idle, and the
+   * same message is sent once more. The first asking is said in `first`.
+   */
+  const ask = async (
+    told: TurnOutcome,
+    sessionId: string,
+    text: string,
+    heartbeat: number,
+    signal: AbortSignal | undefined
+  ): Promise<{ outcome: TurnOutcome; first: string | null }> => {
+    if (!isUnanswered(told)) {
+      return { first: null, outcome: told };
+    }
+
+    waitFor(WAITS.readBack);
+    const kept = await readBack(sessionId, signal);
+
+    if (kept.trim() !== "") {
+      log(
+        `Turn ${heartbeat}'s answer was not on the stream, and was read back from its session.`
+      );
+
+      return { first: null, outcome: { ...told, text: kept } };
+    }
+
+    const first = countOf(told.items);
+    log(
+      `Turn ${heartbeat} ended with no answer, having produced ${first}, and was asked again.`
+    );
+
+    const again = await runTurn(sessionId, text, signal, (what) => {
+      waitFor(`${what}, asked a second time`);
+    });
+
+    return { first, outcome: both(told, again) };
   };
 
   const takeTurn = async (
@@ -473,6 +619,8 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     const { decided } = state;
 
     if (decided !== null && decided.heartbeat === heartbeat) {
+      waitFor(WAITS.acting);
+
       const result = await act({
         action: decided.action,
         id: callIdFor(heartbeat),
@@ -517,9 +665,12 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
 
     const today = earlierWith(earlier, observation.news);
 
-    // The old session is cleared away while this turn runs, so that it does
-    // not hold it up.
-    const tidying = fresh ? tidy(old, newDay) : Promise.resolve();
+    // The old session is cleared away beside this turn, and neither this
+    // turn nor the next waits for it: one that has gone wrong can be slow to
+    // stop.
+    if (fresh) {
+      tidying = quietly(tidy(old, newDay));
+    }
 
     keep(
       fresh
@@ -535,23 +686,42 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     );
 
     let outcome: TurnOutcome | null = null;
+    let first: string | null = null;
 
     try {
-      outcome = await converse(being, state.sessionId, text, signal, (id) => {
-        keep({ sessionId: id });
-      });
-    } catch (error) {
-      await tidying;
+      const told = await converse(
+        being,
+        state.sessionId,
+        text,
+        signal,
+        (id) => {
+          keep({ sessionId: id });
+        }
+      );
 
+      ({ first, outcome } = await ask(
+        told,
+        state.sessionId ?? "",
+        text,
+        heartbeat,
+        signal
+      ));
+    } catch (error) {
       // A turn that was cut short is still paid for, as far as it got.
       throw error instanceof CutShortError
         ? new TurnError(error.message, spendOf(error.usage, 0))
         : new TurnError(describeError(error));
     }
 
-    await tidying;
     const spend = spendOf(outcome.usage, outcome.runningMs);
-    const { action, thought } = decisionIn(outcome, spend);
+
+    const why = (reason: string): string =>
+      first === null
+        ? reason
+        : `${reason} That was the second time of asking. The first ended with no answer, and produced: ${first}.`;
+
+    // The answer is read and carried out before anything else is done.
+    const { action, thought } = decisionIn(outcome, spend, why);
 
     // Kept before it is carried out, so that a restart at this point repeats
     // this choice and does not ask for another.
@@ -562,13 +732,14 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
       lastMove: null,
       stale: false,
     });
+    waitFor(WAITS.acting);
     const result = await act({ action, id: callIdFor(heartbeat) });
     keep(afterMove(state, thought, result));
 
     return { spend, thought };
   };
 
-  // A turn that ran out of time may still be tidying up when the next one is
+  // A turn that ran out of time may still be under way when the next one is
   // asked for. They share what is remembered, so the next waits its turn.
   let previous: Promise<void> = Promise.resolve();
 
@@ -580,6 +751,7 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     const before = previous;
 
     const turn = (async (): Promise<Turn> => {
+      waitFor(WAITS.starting);
       await before;
 
       return await takeTurn(observation, act, signal);
@@ -590,5 +762,10 @@ export const createSessionMind = (options: SessionMindOptions): Mind => {
     return turn;
   };
 
-  return { moderate: options.moderate, takeTurn: inOrder };
+  return {
+    moderate: options.moderate,
+    takeTurn: inOrder,
+    waitingOn: () => waiting,
+    whenTidied: () => tidying,
+  };
 };

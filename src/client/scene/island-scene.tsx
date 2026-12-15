@@ -5,9 +5,12 @@ import { hourOfDay } from "../../world/clock.ts";
 import { advanceCreature } from "../../world/creature.ts";
 import { moodOf } from "../../world/feelings.ts";
 import type { VisitorFish } from "../../world/fish.ts";
+import { AT_SPOT } from "../../world/home.ts";
+import type { Room } from "../../world/home.ts";
 import type { PlaceId, Point } from "../../world/map.ts";
 import { PLACES, PLACE_IDS } from "../../world/map.ts";
 import { moonAt } from "../../world/moon.ts";
+import type { Resident } from "../../world/pages.ts";
 import { tideAt } from "../../world/tide.ts";
 import type { ViewerState } from "../../world/viewer.ts";
 import { weatherAt } from "../../world/weather.ts";
@@ -31,6 +34,7 @@ import { createStage } from "./stage.ts";
 import type { Picked, Stage } from "./stage.ts";
 import { stage as stageKotako } from "./staging.ts";
 import type { VisitorView } from "./visitors.ts";
+import { calfHeard, calfPoseAt } from "./whale.ts";
 
 /** Where the camera starts off, away from where it would be left alone. */
 export interface Shot {
@@ -108,9 +112,34 @@ interface IslandSceneProps {
     yours: string | null;
     riding?: boolean;
   };
+  /**
+   * Whom the camera follows, and over whose head `overhead` is hung: Kotako
+   * unless it is the whale's calf.
+   */
+  follows?: Resident;
   /** Told of a tap on the picture, and what it was on, for a visitor who is a fish. */
   onTap?: ((picked: Picked) => void) | null;
+  /** The room a visitor is looking round, the Den or the Wreck, if any. */
+  room?: Room | null;
+  /** Told of a tap on something Kotako has set out, by its id. */
+  onPiece?: (id: number) => void;
 }
+
+interface PieceNameProps {
+  id: number;
+  title: string;
+  onPiece: ((id: number) => void) | undefined;
+}
+
+/** The name of a thing set out, which can be chosen where a page asks. */
+const PieceName = ({ id, title, onPiece }: PieceNameProps) =>
+  onPiece ? (
+    <button onClick={() => onPiece(id)} type="button">
+      {title}
+    </button>
+  ) : (
+    title
+  );
 
 /** Where this device starts, before any frame has been timed. */
 const startingTier = (): Tier =>
@@ -282,7 +311,8 @@ const followDrags = (
   element: HTMLCanvasElement,
   held: Stage,
   whole: boolean,
-  tap: { current: ((picked: Picked) => void) | null | undefined }
+  tap: { current: ((picked: Picked) => void) | null | undefined },
+  choose: { current: ((id: number) => void) | undefined }
 ): (() => void) => {
   const fingers = new Map<number, Held>();
   let pressed: Pressed | null = null;
@@ -308,7 +338,7 @@ const followDrags = (
     pressed = null;
 
     if (
-      !(was && tap.current) ||
+      !was ||
       was.joined ||
       event.timeStamp - was.at > TAP_LASTS ||
       Math.hypot(event.clientX - was.x, event.clientY - was.y) > TAP_MOVES
@@ -317,14 +347,21 @@ const followDrags = (
     }
 
     const box = element.getBoundingClientRect();
+    const across = (event.clientX - box.left) / box.width;
+    const downward = (event.clientY - box.top) / box.height;
+    // Something Kotako has set out is looked at before anything behind it.
+    const piece = choose.current ? held.pieceAt(across, downward) : null;
 
-    const picked = held.pick(
-      (event.clientX - box.left) / box.width,
-      (event.clientY - box.top) / box.height
-    );
+    if (piece !== null) {
+      choose.current?.(piece);
+
+      return;
+    }
+
+    const picked = tap.current ? held.pick(across, downward) : null;
 
     if (picked) {
-      tap.current(picked);
+      tap.current?.(picked);
     }
   };
 
@@ -424,7 +461,10 @@ export const IslandScene = ({
   overhead,
   covered = 0,
   visitors,
+  follows,
   onTap,
+  room: visit = null,
+  onPiece,
 }: IslandSceneProps) => {
   const [tier, setTier] = useState<Tier>(() => asked ?? startingTier());
   // What is in flower and in fruit is built into the scenery, so the stage
@@ -441,7 +481,10 @@ export const IslandScene = ({
   const wearing = useRef(face);
   const room = useRef(covered);
   const visiting = useRef(visitors);
+  const following = useRef(follows);
   const tap = useRef(onTap);
+  const looking = useRef(visit);
+  const choose = useRef(onPiece);
   const stage = useRef<Stage | null>(null);
   const able = useMemo(() => canDraw(), []);
 
@@ -462,8 +505,17 @@ export const IslandScene = ({
   }, [visitors]);
 
   useEffect(() => {
+    following.current = follows;
+  }, [follows]);
+
+  useEffect(() => {
     tap.current = onTap;
   }, [onTap]);
+
+  useEffect(() => {
+    looking.current = visit;
+    choose.current = onPiece;
+  }, [visit, onPiece]);
 
   useEffect(() => {
     room.current = covered;
@@ -511,7 +563,7 @@ export const IslandScene = ({
     document.addEventListener("visibilitychange", timeAgain);
     resizes.observe(element);
     built.resize();
-    const stopFollowing = followDrags(element, built, whole, tap);
+    const stopFollowing = followDrags(element, built, whole, tap, choose);
 
     let frame = 0;
     let screen = screenSharpness();
@@ -567,14 +619,21 @@ export const IslandScene = ({
       );
 
       drawn = { at: kotako.at, when: now };
+      const calf = calfPoseAt(latest.current.calf, now);
       built.render(
         {
+          calf,
           // Read afresh each frame, as it can be changed while the page is up.
           calm: stillness.matches,
           ferry: ferryAt(current.activity, now),
           face: wearing.current ?? null,
           feeling: { mood: moodOf(current), needs: current.needs },
           gifts: gifts ?? [],
+          follows: following.current,
+          chest: latest.current.chest,
+          display: latest.current.display,
+          home: latest.current.home,
+          room: looking.current,
           ...seaSky,
           hour,
           kotako,
@@ -625,6 +684,7 @@ export const IslandScene = ({
         hear(
           mixFor({
             ...built.ear(),
+            calf: calfHeard(calf, following.current === "calf"),
             browsing: doing === "browsing",
             eating: doing === "eat",
             hour,
@@ -703,6 +763,17 @@ export const IslandScene = ({
           {overhead}
         </div>
       )}
+      <ul
+        aria-label="Things Kotako has set out"
+        className="focus-within:bg-paper sr-only focus-within:not-sr-only focus-within:absolute focus-within:top-24"
+      >
+        {state.display?.map(({ id, title, spot, shows }) => (
+          <li key={id}>
+            <PieceName id={id} onPiece={onPiece} title={title} />{" "}
+            {AT_SPOT[spot].words}. {shows}
+          </li>
+        ))}
+      </ul>
       {gifts.length > 0 ? (
         <ul aria-label="Gifts on the reef" className="sr-only">
           {gifts.map((line) => (

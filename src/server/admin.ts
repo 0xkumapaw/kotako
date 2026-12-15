@@ -85,12 +85,13 @@ export const happening = (text: string, at: number): WorldEvent => ({
 // oxlint-disable-next-line typescript/consistent-type-definitions
 export type SpendRow = {
   day_start: number;
-  kind: "mind" | "sleep" | "reading" | "gifts" | "making";
+  kind: "mind" | "sleep" | "reading" | "gifts" | "making" | "calf";
   dollars: number;
   calls: number;
 };
 
 const emptyDay = (dayStart: number): SpendDay => ({
+  calf: 0,
   dayStart,
   gifts: 0,
   making: 0,

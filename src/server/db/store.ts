@@ -1,13 +1,20 @@
 import type { ActionResult } from "../../world/actions.ts";
+import { HOME } from "../../world/actions.ts";
+import { familiarWith } from "../../world/familiarity.ts";
+import { FIRST_HOME } from "../../world/home.ts";
+import { PLACES, PLACE_IDS } from "../../world/map.ts";
 import type { CoinOnReef } from "../../world/viewer.ts";
 import { NOTHING_FOUND } from "../../world/world.ts";
 import type { World, WorldEvent, WorldEventKind } from "../../world/world.ts";
+import type { CalfState } from "../calf-loop.ts";
 import type { ClockAnchor } from "../clock-anchor.ts";
 import type { Thought } from "../diary.ts";
 import { withoutRepeats } from "../diary.ts";
 import type { Done, LoopState, TurnRecord } from "../heartbeat.ts";
 import { createLoop } from "../heartbeat.ts";
 import type { Reading } from "../jobs/reader.ts";
+import type { MailState } from "../mail.ts";
+import { NO_MAIL } from "../mail.ts";
 import type { Interest } from "../memory/interests.ts";
 import type { MemoryState, Proposal, Report } from "../memory/memory.ts";
 import { emptyMemory } from "../memory/memory.ts";
@@ -400,6 +407,122 @@ const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX fish_doings_by_who ON fish_doings (who, kind, real_at);
   `,
+  // What Kotako wrote in ink for the whale's calf, and what the calf sang
+  // back to each line.
+  `
+  CREATE TABLE calf_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    call_id TEXT NOT NULL UNIQUE,
+    day INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    real_at INTEGER NOT NULL,
+    said TEXT NOT NULL,
+    status TEXT NOT NULL,
+    ms INTEGER,
+    error TEXT,
+    answer TEXT,
+    told_at INTEGER,
+    model TEXT,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    cached_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+    dollars REAL NOT NULL DEFAULT 0
+  );
+  CREATE INDEX calf_lines_real_at ON calf_lines (real_at);
+  CREATE INDEX calf_lines_day ON calf_lines (day);
+  `,
+  // The whale's calf as a creature of its own: how it is now, each turn its
+  // mind was given, and what happened to it. A line that was still waiting
+  // for an answer under the old way of asking is let go.
+  `
+  CREATE TABLE calf (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    state TEXT NOT NULL
+  );
+  CREATE TABLE calf_turns (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    real_at INTEGER NOT NULL,
+    ok INTEGER NOT NULL,
+    error TEXT,
+    ms INTEGER,
+    action TEXT,
+    accepted INTEGER,
+    thought TEXT,
+    mood REAL NOT NULL,
+    energy REAL NOT NULL,
+    water TEXT NOT NULL,
+    model TEXT,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    cached_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+    dollars REAL NOT NULL DEFAULT 0
+  );
+  CREATE INDEX calf_turns_real_at ON calf_turns (real_at);
+  CREATE INDEX calf_turns_day ON calf_turns (day);
+  CREATE TABLE calf_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL,
+    line TEXT,
+    tell INTEGER NOT NULL DEFAULT 0,
+    told_at INTEGER
+  );
+  CREATE INDEX calf_events_at ON calf_events (at);
+  UPDATE calf_lines
+  SET status = 'failed', error = 'Left over from before the calf had turns.'
+  WHERE status IN ('pending', 'running');
+  `,
+  `
+  ALTER TABLE makes ADD COLUMN stored_at INTEGER;
+  ALTER TABLE makes ADD COLUMN discarded_at INTEGER;
+  `,
+  // The post: what is kept about the post office, the letters other
+  // creatures have written to Kotako, and the letters Kotako has written.
+  `
+  CREATE TABLE mail (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    state TEXT NOT NULL
+  );
+  CREATE TABLE mail_in (
+    id INTEGER PRIMARY KEY,
+    domain TEXT NOT NULL,
+    name TEXT,
+    text TEXT,
+    real_at INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    why TEXT,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    judged_real_at INTEGER,
+    told_at INTEGER,
+    told_real_at INTEGER,
+    model TEXT,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    cached_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    reasoning_tokens INTEGER NOT NULL DEFAULT 0,
+    dollars REAL NOT NULL DEFAULT 0
+  );
+  CREATE INDEX mail_in_real_at ON mail_in (real_at);
+  CREATE TABLE mail_out (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    call_id TEXT NOT NULL UNIQUE,
+    day INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    real_at INTEGER NOT NULL,
+    domain TEXT NOT NULL,
+    name TEXT NOT NULL,
+    text TEXT NOT NULL,
+    status TEXT NOT NULL,
+    letter INTEGER,
+    error TEXT,
+    told_at INTEGER
+  );
+  `,
 ];
 
 /**
@@ -441,11 +564,13 @@ type SavedInterest = Pick<Interest, "subject" | "touchedOn" | "weight"> &
  * be read back as that type.
  */
 interface Saved {
+  calf: CalfState;
   clock: ClockAnchor;
   coin: CoinState;
   fixtures: Fixtures;
   interests: readonly SavedInterest[];
   loop: LoopState;
+  mail: MailState;
   memory: MemoryState;
   mind: SessionState;
   questions: QuestionState;
@@ -487,10 +612,57 @@ const saveState = <Table extends StateTable>(
 };
 
 /** A world saved before a field was added is given that field's default. */
+/**
+ * Before visits were kept, a stop left an arrival in the diary, even when
+ * Kotako wrote nothing. Only those exact records and where thoughts were had
+ * count. A mention of a place in somebody's words never does.
+ */
+const visitsInDiary = (sql: SqlStorage, world: World): World["familiar"] => {
+  const visits = new Set(
+    sql
+      .exec<{ place: string }>(
+        `SELECT place FROM thoughts
+       UNION SELECT text FROM events WHERE kind = 'arrived'`
+      )
+      .toArray()
+      .map(({ place }) => place)
+  );
+
+  const visited = PLACE_IDS.filter(
+    (id) =>
+      id === HOME ||
+      id === world.creature.activity.placeId ||
+      visits.has(id) ||
+      visits.has(`Kotako reached ${PLACES[id].name}.`)
+  );
+
+  return familiarWith([...visited, ...world.found]);
+};
+
+/** A world saved before a field was added is given that field's default. */
 export const loadWorld = (sql: SqlStorage): World | null => {
+  // A world saved before a field was added has none of it, whatever its type.
   const stored: World | null = loadState(sql, "world");
 
-  return stored === null ? null : { ...NOTHING_FOUND, ...stored };
+  if (stored === null) {
+    return null;
+  }
+
+  const world: World = {
+    ...NOTHING_FOUND,
+    ...stored,
+    display: stored.display ?? [],
+    home: stored.home ?? FIRST_HOME,
+    search: stored.search ?? null,
+  };
+
+  // Read the old diary once, including for a Kotako asleep through an update.
+  if (world.familiar === undefined) {
+    world.familiar = visitsInDiary(sql, world);
+    saveState(sql, "world", world);
+  }
+
+  return world;
 };
 
 export const saveWorld = (sql: SqlStorage, world: World): void => {
@@ -499,6 +671,14 @@ export const saveWorld = (sql: SqlStorage, world: World): void => {
 
 export const loadClock = (sql: SqlStorage): ClockAnchor | null =>
   loadState(sql, "clock");
+
+/** The whale's calf as it was last kept, or null before it has been. */
+export const loadCalf = (sql: SqlStorage): CalfState | null =>
+  loadState(sql, "calf");
+
+export const saveCalf = (sql: SqlStorage, state: CalfState): void => {
+  saveState(sql, "calf", state);
+};
 
 /**
  * What is kept about Kotako's name on X. A Kotako that has never had one has
@@ -511,6 +691,19 @@ export const loadX = (sql: SqlStorage): XState => ({
 
 export const saveX = (sql: SqlStorage, state: XState): void => {
   saveState(sql, "x", state);
+};
+
+/**
+ * What is kept about the post. A Kotako that has never had any has nothing
+ * kept, and one kept before a field was added is given its default.
+ */
+export const loadMail = (sql: SqlStorage): MailState => ({
+  ...NO_MAIL,
+  ...loadState(sql, "mail"),
+});
+
+export const saveMail = (sql: SqlStorage, state: MailState): void => {
+  saveState(sql, "mail", state);
 };
 
 export const saveClock = (sql: SqlStorage, anchor: ClockAnchor): void => {
@@ -829,8 +1022,20 @@ export const spentSince = (sql: SqlStorage, realAt: number): number =>
          COALESCE(
            (SELECT SUM(dollars) FROM x_mentions WHERE judged_real_at >= ?), 0
          ) +
-         COALESCE((SELECT SUM(dollars) FROM checks WHERE real_at >= ?), 0)
+         COALESCE((SELECT SUM(dollars) FROM checks WHERE real_at >= ?), 0) +
+         COALESCE(
+           (SELECT SUM(dollars) FROM calf_lines WHERE real_at >= ?), 0
+         ) +
+         COALESCE(
+           (SELECT SUM(dollars) FROM calf_turns WHERE real_at >= ?), 0
+         ) +
+         COALESCE(
+           (SELECT SUM(dollars) FROM mail_in WHERE judged_real_at >= ?), 0
+         )
          AS dollars`,
+      realAt,
+      realAt,
+      realAt,
       realAt,
       realAt,
       realAt,

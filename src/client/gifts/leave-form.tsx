@@ -11,18 +11,12 @@ import {
 import type { GiftAnswer, GiftRefusal, OwnGift } from "../../world/pages.ts";
 import { PersonCheck } from "./person-check.tsx";
 import { shrinkPicture } from "./shrink.ts";
-import {
-  REFUSALS,
-  describeArrival,
-  describeSol,
-  describeRoom,
-} from "./words.ts";
+import { REFUSALS, describeRoom, describeSol } from "./words.ts";
 
 /** How leaving something has gone so far. */
 type Sent =
   | { status: "idle" }
   | { status: "sending" }
-  | { status: "left"; gift: OwnGift }
   | { status: "refused"; why: GiftRefusal }
   | { status: "failed" };
 
@@ -49,10 +43,6 @@ const send = async (data: FormData): Promise<GiftAnswer | null> => {
 
 const said = (sent: Sent): string | null => {
   switch (sent.status) {
-    case "left": {
-      return describeArrival(sent.gift);
-    }
-
     case "refused": {
       return REFUSALS[sent.why];
     }
@@ -112,7 +102,11 @@ const Choice = ({ value, label, chosen, onChoose }: ChoiceProps) => {
 interface LeaveFormProps {
   /** The public key of the check that a visitor is a person. */
   siteKey: string;
-  /** Called once something has been left, with what it was. */
+  /**
+   * Called once something has been left, with what it was. The form says
+   * nothing of it: where the thing went is for whoever holds the form to
+   * say, and they may well put the form away.
+   */
   onLeft: (gift: OwnGift) => void;
   /**
    * How much SOL is sent back for a kept gift, or null on a
@@ -210,7 +204,9 @@ export const LeaveForm = ({ siteKey, onLeft, shell }: LeaveFormProps) => {
       return;
     }
 
-    setSent({ gift: answer.gift, status: "left" });
+    // It is left empty, so that a form still open cannot send the same
+    // thing twice.
+    setSent({ status: "idle" });
     setNote("");
     setPicture(null);
     onLeft(answer.gift);

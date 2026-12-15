@@ -26,7 +26,7 @@ The paths in them are `kotako.world`'s: the repo at `/var/www/kotako`, run as `u
 
 ## Bring it up
 
-1. Put the secrets in `.dev.vars`, which git ignores: `ADMIN_SECRET`, and `ANTHROPIC_API_KEY` when Kotako is to have a mind. With no key the scripted stand-in runs, which costs nothing. [The secrets that may be left out](/docs/reference/configuration#secrets) go in the same file, and the build sees that the Worker is handed them.
+1. Put the secrets in `.dev.vars`, which git ignores: `ADMIN_SECRET`, and `ANTHROPIC_API_KEY` when Kotako is to have a mind, with `DEEPSEEK_API_KEY` beside it when the whale's calf is to have one. With no key the scripted stand-in runs, which costs nothing. [The secrets that may be left out](/docs/reference/configuration#secrets) go in the same file, and the build sees that the Worker is handed them.
 2. Build the site with `bun run build`.
 3. Install the three systemd units, then `sudo systemctl enable --now kotako kotako-watch.timer`.
 4. Install the nginx snippet and only the port-80 block of the site, reload nginx, and get a certificate: `sudo certbot certonly --webroot -w /var/www/certbot -d your.domain`.

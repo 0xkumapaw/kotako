@@ -70,6 +70,11 @@ export interface Answer {
   error?: string;
   /** In a session: go on working, and never say the turn is over. */
   hangs?: boolean;
+  /**
+   * In a session: keep the answer, but leave it off the stream, as if it
+   * had been written and never sent.
+   */
+  unsent?: boolean;
   /** In a session: what it saves. */
   saves?: Saved[];
   /** On its own: how many times it searches the web first. */
@@ -338,6 +343,9 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
     }
   };
 
+  /** Answers that are kept in their session and left off the stream. */
+  const unsent = new WeakSet<SessionEvent>();
+
   /** Runs one turn of a session, and returns the events it produced. */
   const run = (session: FakeSession, text: string): SessionEvent[] => {
     const answer = options.respond({
@@ -378,12 +386,16 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
     }
 
     if (answer.text !== "") {
-      events.push(
-        event({
-          content: [{ text: answer.text, type: "text" }],
-          type: "agent.message",
-        })
-      );
+      const said = event({
+        content: [{ text: answer.text, type: "text" }],
+        type: "agent.message",
+      });
+
+      if (answer.unsent) {
+        unsent.add(said);
+      }
+
+      events.push(said);
     }
 
     events.push(
@@ -440,12 +452,16 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
   /** Runs a turn and tells whoever is listening what happened. */
   const take = (session: FakeSession, text: string): void => {
     api.messages.push(text);
+    session.events.push(
+      event({ content: [{ text, type: "text" }], type: "user.message" })
+    );
     const events = run(session, text);
     session.events.push(...events);
     const listeners = session.listeners.splice(0);
+    const streamed = events.filter((one) => !unsent.has(one));
 
     for (const tell of listeners) {
-      tell(events);
+      tell(streamed);
     }
   };
 
@@ -511,10 +527,19 @@ export const createFakeApi = (options: FakeOptions): FakeApi => {
   };
 
   const events = {
-    list: (id: string, _params?: EventListParams, request?: RequestOptions) => {
+    list: (id: string, params?: EventListParams, request?: RequestOptions) => {
       begin("events.list", request);
+      const types = params?.types;
 
-      return toAsync([...api.session(id).events], request);
+      return toAsync(
+        api
+          .session(id)
+          .events.filter(
+            (one) =>
+              types === undefined || types.some((type) => type === one.type)
+          ),
+        request
+      );
     },
     send: async (
       id: string,

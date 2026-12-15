@@ -1,3 +1,6 @@
+import { tidyWords } from "../world/gifts.ts";
+import { hasAddress, withoutCodes } from "../world/posts.ts";
+
 const ELLIPSIS = "\u2026";
 
 /**
@@ -15,6 +18,18 @@ export const oneLine = (text: string): string =>
     .replaceAll(/\p{Cc}+/gu, " ")
     .replaceAll(/\s+/gu, " ")
     .trim();
+
+/**
+ * What may be read from a letter or an X message. Removing an invisible
+ * mark can join the halves of an address or a code, so do that first.
+ */
+export const messageWords = (text: string): string => {
+  const words = tidyWords(text)
+    .split(" ")
+    .filter((word) => !hasAddress(word));
+
+  return oneLine(withoutCodes(words.join(" ")));
+};
 
 /**
  * One line of plain text, no longer than it may be: a line that runs long

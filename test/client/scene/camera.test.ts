@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  CALF_BACK,
   FURTHEST,
   NEAREST,
   RIDING,
@@ -9,6 +10,8 @@ import {
   fieldFor,
   sideAt,
   sideBehind,
+  sideFacing,
+  sideOver,
 } from "../../../src/client/scene/camera.ts";
 import type { Rig, Subject } from "../../../src/client/scene/camera.ts";
 import { turnBetween } from "../../../src/client/scene/maths.ts";
@@ -19,6 +22,14 @@ const FLAT = (): number => 1;
 const HILL = (): number => 9;
 const SEA = (): number => -5;
 const SUBJECT = { side: 0, x: 10, y: 1, z: -4 };
+
+/** How far ahead the camera looks while Kotako watches an animal. */
+const lead = (width: number, height: number, covered: number): number => {
+  const picture = { covered, height, width };
+  const watching = { ...SUBJECT, ahead: 4, heading: 0, picture };
+
+  return createRig().frame(watching, 0, FLAT).target[0] - SUBJECT.x;
+};
 
 /** A camera a visitor has dragged as far down as it goes. */
 const tippedDown = (): Rig => {
@@ -44,6 +55,16 @@ describe("which side the camera stands on", () => {
     expect(
       Math.abs(turnBetween(-100 * DEGREES, walking)) / DEGREES
     ).toBeCloseTo(100);
+  });
+
+  it("stands over Kotako's shoulder to look past it at the whale's calf, on the side the place likes", () => {
+    const east = 0;
+    const over = sideOver(PLACES.dropoff, east);
+
+    expect(Math.abs(turnBetween(east, over)) / DEGREES).toBeCloseTo(148);
+    // At the Drop-off the camera likes the north-west.
+    expect(Math.sin(over)).toBeLessThan(0);
+    expect(Math.sin(sideOver(PLACES.den, east))).toBeGreaterThan(0);
   });
 
   it("takes the side of Kotako that the place likes", () => {
@@ -114,6 +135,16 @@ describe("the camera", () => {
     // A little past half way to it, and never less far than usual.
     expect(watching.target[0] - SUBJECT.x).toBeCloseTo(2.2);
     expect(glancing.target[0] - SUBJECT.x).toBeCloseTo(1.3);
+  });
+
+  it("looks less far ahead on a phone and beside an open page", () => {
+    // The same thing to watch, first on a wide screen, then a phone, and
+    // finally a tablet with only a strip of the reef left beside a page.
+    expect(lead(1600, 900, 0)).toBeCloseTo(2.2);
+    expect(lead(390, 844, 0)).toBeCloseTo(0.8, 1);
+    expect(lead(768, 1024, 452)).toBe(0);
+    expect(lead(768, 1024, 0)).toBeCloseTo(1.24, 2);
+    expect(lead(0, 0, 0)).toBeCloseTo(2.2);
   });
 
   it("never goes under the ground or the sea", () => {
@@ -412,5 +443,53 @@ describe("riding behind a visitor's fish", () => {
 
     // Turned to face south, the fish has the camera to the north of it.
     expect(framing.position[2]).toBeLessThan(framing.target[2] - 2);
+  });
+});
+
+describe("following the whale's calf", () => {
+  it("stands ahead of it and to one side, to see its face as it comes on", () => {
+    const east = 0;
+
+    expect(turnBetween(east, sideFacing(east)) / DEGREES).toBeCloseTo(38);
+    expect(
+      turnBetween(90 * DEGREES, sideFacing(90 * DEGREES, [20, 9, -40])) /
+        DEGREES
+    ).toBeCloseTo(38);
+  });
+
+  it("goes round to the far side of it from the reef when it is down off the reef", () => {
+    // North-east of the reef and down on the sand, swimming west.
+    const out = sideFacing(180 * DEGREES, [60, -1, -60]);
+    const partway = sideFacing(0, [60, 2, 0]);
+
+    expect(out).toBeCloseTo(Math.atan2(-60, 60) + 2 * Math.PI, 10);
+    // Half way down to the sand it has gone half way round.
+    expect(partway / DEGREES).toBeCloseTo(19);
+  });
+
+  it("stands a good deal further back than from Kotako, and takes its time getting there", () => {
+    const rig = createRig();
+    const calf = { ...SUBJECT, back: CALF_BACK, heading: 0 };
+    const first = rig.frame(calf, 0.1, FLAT);
+    let framing = first;
+
+    for (let step = 0; step < 80; step += 1) {
+      framing = rig.frame(calf, 0.1, FLAT);
+    }
+
+    expect(first.distance).toBeLessThan(USUAL * 1.3);
+    expect(framing.distance).toBeCloseTo(USUAL * CALF_BACK, 1);
+  });
+
+  it("is never further back than the camera goes", () => {
+    const rig = createRig();
+    rig.zoom(1000);
+    let framing = rig.frame({ ...SUBJECT, back: CALF_BACK }, 0.1, FLAT);
+
+    for (let step = 0; step < 200; step += 1) {
+      framing = rig.frame({ ...SUBJECT, back: CALF_BACK }, 0.1, FLAT);
+    }
+
+    expect(framing.distance).toBeCloseTo(FURTHEST, 0);
   });
 });

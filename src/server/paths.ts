@@ -7,6 +7,8 @@
  * site is being worked on.
  */
 
+import { WELL_KNOWN } from "./post/roster.ts";
+
 /** The docs' assistant, which Blume builds and answers. */
 const ASSISTANT = "/api/ask";
 
@@ -23,14 +25,18 @@ const REFERENCE = ["/api/reading/", "/api/giving/", "/api/looking-after/"];
 
 /** The site's own addresses under `/api/`. */
 const isSites = (pathname: string): boolean =>
+  pathname === "/api/" ||
+  pathname === "/api/index.html" ||
   pathname === ASSISTANT ||
   pathname.startsWith(DOCS) ||
   REFERENCE.some((folder) => pathname.startsWith(folder));
 
 /**
  * Whether the world answers this path itself: the live connection to it,
- * and everything under `/api/` that is not the site's.
+ * everything under `/api/` that is not the site's, and the address a post
+ * office reads Kotako's key from.
  */
 export const isWorlds = (pathname: string): boolean =>
   pathname.startsWith("/agents/") ||
+  pathname === WELL_KNOWN ||
   (pathname.startsWith("/api/") && !isSites(pathname));

@@ -19,7 +19,11 @@ The server holds the world, and every viewer is connected to it over a WebSocket
 | `thought` | What Kotako thought on the latest turn, or nothing if the turn was a quiet one |
 | `said` | What Kotako wrote in ink on its latest turn, or nothing |
 | `events` | The eight most recent things that happened |
+| `display` | Up to four things Kotako has set out, each with its spot, gallery number, name, a line saying what it shows and the size of its picture, how it is set up and, where it is known, the day it was set out |
+| `home` | The weed of the bed, the rug and the curtain in the Den, and how many sleeps and naps have been had there since the Den began keeping count |
+| `chest` | The gallery numbers and picture sizes of up to two things on top in the chest |
 | `gifts` | What is on the doorstep, and the last few things Kotako kept |
+| `letters` | For a Kotako with [post](/docs/mind/mail): how many letters wait in the hollow under the Mooring's block for Kotako to collect |
 | `coin` | On a reef with [a coin](/docs/running/coin): its largest holders, when one last bought a good deal, and what the treasury holds |
 
 Nothing a viewer sends can change the world. The one thing the server listens for is what a visitor asks of [the fish they swim as](/docs/viewer/fish), and a fish is not part of the world: it runs the same with none.

@@ -15,7 +15,8 @@ export const PART_LABELS: Readonly<Record<Part, string>> = {
 
 /**
  * What is Kotako's own: what Kotako thought and said, what came of an idea
- * at the old computer or the workbench, and what Kotako wrote on X.
+ * at the old computer or the workbench, what Kotako wrote on X, and a
+ * letter Kotako wrote to another creature and posted.
  */
 const OF_THE_MIND: ReadonlySet<DiaryEntry["kind"]> = new Set([
   "thought",
@@ -23,12 +24,13 @@ const OF_THE_MIND: ReadonlySet<DiaryEntry["kind"]> = new Set([
   "read",
   "made",
   "posted",
+  "mailed",
 ]);
 
 /**
  * The lines of a day that belong to one part of it. Everything that
- * happened is an event, so what Kotako said, read, made and posted is in
- * both.
+ * happened is an event, so what Kotako said, read, made, posted and mailed
+ * is in both.
  */
 export const partOf = (
   entries: readonly DiaryEntry[],

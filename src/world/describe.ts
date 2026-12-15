@@ -1,7 +1,10 @@
 import type { Activity, ActivityKind } from "./activities.ts";
 import { animalsAt } from "./animals.ts";
+import { CALF_NAME } from "./calf.ts";
 import { DAY_MS, describeSpan } from "./clock.ts";
 import type { DayPhase } from "./clock.ts";
+import { AT_SPOT, FIRST_HOME, MOUNTED, clothName, wear } from "./home.ts";
+import type { Displayed } from "./home.ts";
 import { LANDMARKS } from "./landmarks.ts";
 import type { Place } from "./map.ts";
 import { PLACES } from "./map.ts";
@@ -34,7 +37,9 @@ const DOING: Readonly<Record<ActivityKind, Telling<string>>> = {
   walking: (place) => `Swimming to ${place}`,
   wandering: (place) => `Having a wander round ${place}`,
   watching: (place, animals) => `Watching the ${animals} at ${place}`,
+  with_calf: (place) => `Writing in ink for ${CALF_NAME} the calf at ${place}`,
   with_fish: (place) => `Playing with the visiting fish at ${place}`,
+  writing: (place) => `Writing a letter in ink at ${place}`,
 };
 
 const DID: Readonly<Record<ActivityKind, Telling<string | null>>> = {
@@ -57,7 +62,10 @@ const DID: Readonly<Record<ActivityKind, Telling<string | null>>> = {
   walking: (place) => `Kotako reached ${place}.`,
   wandering: (place) => `Kotako had a wander round ${place}.`,
   watching: (place, animals) => `Kotako sat with the ${animals} at ${place}.`,
+  with_calf: (place) =>
+    `Kotako kept ${CALF_NAME} the calf company at ${place}.`,
   with_fish: (place) => `Kotako played with the visiting fish at ${place}.`,
+  writing: (place) => `Kotako finished a letter at ${place}.`,
 };
 
 /** The place an activity is about: where it happens, or where a walk ends. */
@@ -125,6 +133,9 @@ export const describeDone = (activity: Activity): string | null =>
     ? `Kotako wandered off the track from ${PLACES[activity.placeId].name} and came across ${placeName(activity)}.`
     : DID[activity.kind](placeName(activity), animalsNear(activity));
 
+/** How lived in the Den has to be before a look round says so. */
+const LIVED_IN = 0.25;
+
 /**
  * What only Kotako saw of a thing just finished: what the animals were up to
  * while Kotako sat with them, what there was to see on having a look round
@@ -134,10 +145,39 @@ export const describeDone = (activity: Activity): string | null =>
  */
 export const describeSeen = (
   activity: Activity,
-  seed: number
+  seed: number,
+  display: readonly Displayed[] = [],
+  home = FIRST_HOME
 ): string | null => {
   if (activity.kind === "inspecting") {
-    return lookAround(activity, activity.startedAt, seed);
+    const seen = lookAround(activity, activity.startedAt, seed);
+
+    const here = display.filter(
+      ({ spot }) =>
+        activity.landmark === undefined &&
+        AT_SPOT[spot].place === activity.placeId
+    );
+
+    const atHome =
+      activity.placeId === "den" && activity.landmark === undefined;
+
+    return [
+      seen,
+      ...(atHome
+        ? [
+            `Your bed is woven of ${clothName(home.bed)} weed, your rug of ${clothName(home.rug)} and your curtain of ${clothName(home.curtain)}.`,
+          ]
+        : []),
+      ...(atHome && wear(home) >= LIVED_IN
+        ? [
+            "The bed is pressed flat where you lie, the rug is fading and a track is worn in the sand up to it.",
+          ]
+        : []),
+      ...here.map(
+        ({ title, spot, shows, mount }) =>
+          `“${title}” is ${AT_SPOT[spot].words}. ${shows} It is ${MOUNTED[mount ?? "stand"]}.`
+      ),
+    ].join(" ");
   }
 
   if (activity.kind === "wandering") {

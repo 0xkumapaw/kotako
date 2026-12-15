@@ -44,6 +44,7 @@ export const QUIET: AdminPage = {
     turns: 0,
   },
   models: {
+    calf: "a-model-to-sing",
     judge: "a-model-to-judge",
     maker: "a-model-to-make",
     mind: "a-model-to-think",

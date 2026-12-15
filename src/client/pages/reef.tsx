@@ -1,12 +1,26 @@
 import { Share } from "lucide-react";
 import { Suspense, lazy, useCallback, useMemo, useState } from "react";
 
+import type { Calf } from "../../world/calf.ts";
+import {
+  advanceCalf,
+  describeCalfDoing,
+  describeCalfWaking,
+} from "../../world/calf.ts";
 import { dayPhase } from "../../world/clock.ts";
+import type { Creature } from "../../world/creature.ts";
 import { advanceCreature, dayNumber } from "../../world/creature.ts";
-import { placeOf } from "../../world/describe.ts";
+import {
+  describeDoing,
+  describeWaking,
+  placeOf,
+} from "../../world/describe.ts";
 import { energyOf, moodOf } from "../../world/feelings.ts";
 import type { FishAsk, VisitorFish } from "../../world/fish.ts";
 import { waitingIn } from "../../world/gifts.ts";
+import type { Room } from "../../world/home.ts";
+import type { Needs } from "../../world/needs.ts";
+import type { Resident } from "../../world/pages.ts";
 import type { ViewerState } from "../../world/viewer.ts";
 import { weatherAt } from "../../world/weather.ts";
 import { Boundary } from "../hud/boundary.tsx";
@@ -28,6 +42,7 @@ import { usePanel } from "../hud/use-panel.ts";
 import { useResting } from "../hud/use-resting.ts";
 import { shownOf, useThought } from "../hud/use-thought.ts";
 import { Welcome, useWelcome } from "../hud/welcome.tsx";
+import { RESIDENT_NAMES, Who } from "../hud/who.tsx";
 import type { You } from "../live/fish-messages.ts";
 import { useKotako } from "../live/use-kotako.ts";
 import { useNow } from "../live/use-now.ts";
@@ -36,9 +51,9 @@ import { Diary } from "../panels/diary.tsx";
 import { Gallery } from "../panels/gallery.tsx";
 import { Gifts } from "../panels/gifts.tsx";
 import { Memories } from "../panels/memories.tsx";
+import type { PageProps } from "../panels/page.tsx";
 import portrait from "../panels/stamps/kotako-portrait.webp?url";
 import { Treasure } from "../panels/treasure.tsx";
-import type { TreasureProps } from "../panels/treasure.tsx";
 import type { CardLine } from "../postcard/line.ts";
 import { Postcard } from "../postcard/postcard.tsx";
 import type { PanelId } from "../routes.ts";
@@ -84,19 +99,39 @@ const STAMPS: Readonly<Partial<Record<PanelId, string>>> = {
 };
 
 /**
- * What each page is drawn by. Each is handed what the reef knows of its
- * coin, which only the page on the treasure looks at: the rest ask the
- * server for what they show.
+ * What each page but the gallery is drawn by. Each is handed what the reef
+ * knows of its coin, which only the page on the treasure looks at, and who
+ * is being followed, which the diary opens at: the rest ask the server for
+ * what they show. The gallery is handed what was chosen in the picture, and
+ * a way to go and look round the rooms.
  */
 const CONTENTS: Readonly<
-  Record<PanelId, (props: TreasureProps) => React.JSX.Element>
+  Record<Exclude<PanelId, "gallery">, (props: PageProps) => React.JSX.Element>
 > = {
   brain: Brain,
   diary: Diary,
-  gallery: Gallery,
   gifts: Gifts,
   memories: Memories,
   treasure: Treasure,
+};
+
+interface PanelPageProps extends PageProps {
+  panel: PanelId;
+  /** The thing chosen in the picture, for the gallery to bring into view. */
+  selected: number | null;
+  /** Goes to look round a room, from the gallery. */
+  onVisit: (room: Room) => void;
+}
+
+/** What an open page shows: the gallery, or any other by what it is handed. */
+const PanelPage = ({ panel, selected, onVisit, ...handed }: PanelPageProps) => {
+  if (panel === "gallery") {
+    return <Gallery onVisit={onVisit} selected={selected} />;
+  }
+
+  const Contents = CONTENTS[panel];
+
+  return <Contents {...handed} />;
 };
 
 /**
@@ -118,8 +153,161 @@ export const lineInWater = (
     : null;
 };
 
+/** What the card says of whoever it is of. */
+interface Carded {
+  /** What it is doing, in the world's words. */
+  doing: string;
+  asleep: boolean;
+  /** How long until it wakes, if it is asleep and that is known. */
+  waking: string | null;
+  mood: number;
+  energy: number;
+  needs: Needs;
+}
+
+/** Kotako, for the card. */
+const cardOfKotako = (
+  creature: Creature,
+  now: number,
+  clockScale: number
+): Carded => ({
+  asleep: creature.activity.kind === "sleeping",
+  doing: describeDoing(creature.activity),
+  energy: energyOf(creature),
+  mood: moodOf(creature),
+  needs: creature.needs,
+  waking: describeWaking(creature.activity, now, clockScale),
+});
+
+/** The whale's calf, for the card. */
+const cardOfCalf = (calf: Calf, now: number, clockScale: number): Carded => ({
+  asleep: calf.doing.kind === "sleeping",
+  doing: describeCalfDoing(calf.doing),
+  energy: energyOf(calf),
+  mood: moodOf(calf),
+  needs: calf.needs,
+  waking: describeCalfWaking(calf.doing, now, clockScale),
+});
+
+/**
+ * Whom the page follows. It is Kotako unless the calf was asked for, on a
+ * reef that has sent one.
+ */
+export const followedOn = (
+  state: Pick<ViewerState, "calf"> | null,
+  asked: Resident
+): Resident => (state?.calf === undefined ? "kotako" : asked);
+
+/** What hangs in the water over someone: what it thinks, and what it says. */
+interface Lines {
+  thought: Shown | null;
+  said: Shown | null;
+}
+
+/**
+ * Kotako's lines. A thought explains one activity, so it goes once that
+ * activity is over, and what Kotako said goes with the thought of the turn
+ * it was said on.
+ */
+const useKotakoLines = (state: ViewerState, creature: Creature): Lines => {
+  const stillDoingIt =
+    creature.activity.startedAt === state.creature.activity.startedAt;
+
+  const thought = shownOf(
+    useThought(state.thought, state.creature.activity.startedAt, stillDoingIt)
+  );
+
+  const said = shownOf(
+    useThought(state.said?.text ?? null, state.said?.at ?? 0, stillDoingIt)
+  );
+
+  return { said, thought };
+};
+
+/** The calf's lines, which are up from one turn of its to the next. */
+const useCalfLines = (calf: ViewerState["calf"]): Lines => {
+  const thought = shownOf(
+    useThought(calf?.thought ?? null, calf?.turnedAt ?? 0, true)
+  );
+
+  const said = shownOf(
+    useThought(calf?.said?.text ?? null, calf?.said?.at ?? 0, true)
+  );
+
+  return { said, thought };
+};
+
+interface CardProps {
+  /** Whose card it is. */
+  who: Resident;
+  /** Follows the other of the two. Null on a reef with only Kotako. */
+  onFollow: ((who: Resident) => void) | null;
+  carded: Carded;
+  /** Makes a postcard of the line in the water. Null when there is none. */
+  onCard: (() => void) | null;
+  /** Opens the diary over the reef. Null while the diary is open. */
+  onDiary: (() => void) | null;
+  /** Whether a page is open, which on a narrow screen covers the card. */
+  reading: boolean;
+}
+
+/**
+ * The card, in the top corner: Kotako's name and the calf's, either of
+ * which can be pressed to follow that one, and of whichever is followed
+ * what it is doing and a line to each need and feeling. While a line of
+ * Kotako's is in the water, a small key beside the names makes a postcard
+ * of it. While the one followed sleeps it says when it will wake. It has no
+ * portrait, as they are there to be seen. On a narrow screen an open page
+ * covers it.
+ */
+const Card = ({
+  who,
+  onFollow,
+  carded,
+  onCard,
+  onDiary,
+  reading,
+}: CardProps) => (
+  <section
+    aria-label={`How ${RESIDENT_NAMES[who]} is`}
+    className={`rests-a-little fixed top-(--edge-top) left-(--edge-left) flex w-[calc(100vw-var(--edge-left)-var(--edge-right)-10rem)] flex-col gap-2.5 px-4.5 pt-3 pb-3.5 [--pane-round:1.4rem] max-sm:gap-2 max-sm:px-3.5 max-sm:pt-2 max-sm:pb-2.5 max-sm:[--pane-round:1.1rem] data-open:max-sm:hidden sm:w-76 ${PANE} ${TIPPED}`}
+    data-open={reading ? "" : undefined}
+  >
+    <div className="flex items-start gap-2">
+      <div className="min-w-0 flex-1">
+        {onFollow === null ? (
+          <p className="font-display text-[1.3125rem]/6 font-bold max-sm:text-[1.0625rem]/5">
+            Kotako
+          </p>
+        ) : (
+          <Who follows={who} onFollow={onFollow} />
+        )}
+        <Doing text={carded.doing} />
+      </div>
+      {onCard === null ? null : (
+        <div className="group relative shrink-0">
+          <button
+            aria-label="Make a postcard of this line"
+            className={`hover:bg-foam/15 -mt-0.5 -mr-1.5 grid size-8 place-items-center rounded-full ${FOCUS}`}
+            onClick={onCard}
+            type="button"
+          >
+            <Share aria-hidden="true" className="stroke-foam size-4 stroke-2" />
+          </button>
+          <Tip side="below">Make a postcard</Tip>
+        </div>
+      )}
+    </div>
+    <Asleep asleep={carded.asleep} onDiary={onDiary} waking={carded.waking} />
+    <Gauges energy={carded.energy} mood={carded.mood} needs={carded.needs} />
+  </section>
+);
+
 interface WorldProps {
   state: ViewerState;
+  /** Whom the card, the thoughts in the water and the camera are of. */
+  follows: Resident;
+  onFollow: (who: Resident) => void;
   connected: boolean;
   getNow: () => number;
   /** How much of the right of the screen a panel is covering, in pixels. */
@@ -151,7 +339,53 @@ interface WorldProps {
   /** This viewer's fish, and a way to ask things of it. */
   you: You;
   ask: (ask: FishAsk) => void;
+  /** The room a visitor is looking round, or null to follow Kotako. */
+  room: Room | null;
+  /** Opens a thing set out in the picture on the gallery's page. */
+  onPiece: (id: number) => void;
+  /** Leaves the room and goes back to following Kotako. */
+  onReturn: () => void;
 }
+
+/** The names of the rooms a visitor can look round. */
+const ROOM_NAMES: Readonly<Record<Room, string>> = {
+  den: "The Den",
+  wreck: "The Wreck",
+};
+
+/** What hangs in the water over the head of whoever is followed, if anything. */
+const overheadOf = (
+  room: Room | null,
+  { said, thought }: { said: Shown | null; thought: Shown | null },
+  sung: boolean
+): React.ReactNode => {
+  // Looking round a room, the camera is not on whoever is speaking.
+  if (room !== null || (thought === null && said === null)) {
+    return null;
+  }
+
+  return <Overhead said={said} sung={sung} thought={thought} />;
+};
+
+interface BackFromRoomProps {
+  room: Room | null;
+  onReturn: () => void;
+}
+
+/** The key that leaves a room and follows Kotako again, while in one. */
+const BackFromRoom = ({ room, onReturn }: BackFromRoomProps) =>
+  room === null ? null : (
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(var(--edge-top)+--spacing(12.5))] z-10 flex justify-center px-(--edge-left) sm:top-(--edge-top)">
+      <button
+        className={`${NOTICE} ${FOCUS} pointer-events-auto`}
+        onClick={onReturn}
+        type="button"
+      >
+        <span className="font-bold">{ROOM_NAMES[room]}</span>
+        <span aria-hidden="true"> · </span>Back to Kotako
+      </button>
+    </div>
+  );
 
 /**
  * The reef filling the screen, with a little laid over it on thin panes of
@@ -166,6 +400,8 @@ interface WorldProps {
  */
 const World = ({
   state,
+  follows,
+  onFollow,
   connected,
   getNow,
   covered,
@@ -178,26 +414,31 @@ const World = ({
   onRide,
   you,
   ask,
+  room,
+  onPiece,
+  onReturn,
 }: WorldProps) => {
   const now = useNow(getNow, REFRESH_MS);
   const { creature } = advanceCreature(state.creature, now, state.seed);
 
-  // A thought explains one activity, so it goes once that activity is over.
-  const stillDoingIt =
-    creature.activity.startedAt === state.creature.activity.startedAt;
+  const kotakoLines = useKotakoLines(state, creature);
+  const calfLines = useCalfLines(state.calf);
 
-  const thought = shownOf(
-    useThought(state.thought, state.creature.activity.startedAt, stillDoingIt)
-  );
+  const calf =
+    follows === "calf" && state.calf !== undefined
+      ? advanceCalf(state.calf.calf, now).calf
+      : null;
 
-  // What Kotako said goes with the thought of the turn it was said on.
-  const said = shownOf(
-    useThought(state.said?.text ?? null, state.said?.at ?? 0, stillDoingIt)
-  );
+  const who = calf === null ? "kotako" : "calf";
+  const lines = calf === null ? kotakoLines : calfLines;
 
   // A postcard is of the line that was up when it was asked for, and stays
-  // that line's however long it is looked at.
-  const inWater = lineInWater(said, thought, dayNumber(creature, now));
+  // that line's however long it is looked at. They are of Kotako's lines.
+  const inWater =
+    calf === null
+      ? lineInWater(lines.said, lines.thought, dayNumber(creature, now))
+      : null;
+
   const [card, setCard] = useState<CardLine | null>(null);
 
   return (
@@ -205,72 +446,40 @@ const World = ({
       <div className="fixed inset-0">
         <Suspense fallback={<div className="bg-sea size-full" />}>
           <IslandScene
-            activePlace={placeOf(creature.activity).id}
+            activePlace={room ?? placeOf(creature.activity).id}
             covered={covered}
             getNow={getNow}
-            overhead={
-              thought === null && said === null ? null : (
-                <Overhead said={said} thought={thought} />
-              )
-            }
+            follows={who}
+            onPiece={onPiece}
+            overhead={overheadOf(room, lines, calf !== null)}
             onTap={onTap}
+            room={room}
             state={state}
             visitors={visitors}
             whole
           />
         </Suspense>
       </div>
-      {/*
-        Kotako's card, in the top corner: its name, what it is doing, and a
-        line to each need and feeling. While a line of Kotako's is in the
-        water, a small key beside its name makes a postcard of it. While
-        Kotako sleeps it says when it will wake. It has no portrait, as Kotako is there to be seen. On a
-        narrow screen an open page covers it.
-      */}
-      {bare ? null : (
-        <section
-          aria-label="How Kotako is"
-          className={`rests-a-little fixed top-(--edge-top) left-(--edge-left) flex w-[calc(100vw-var(--edge-left)-var(--edge-right)-10rem)] flex-col gap-2.5 px-4.5 pt-3 pb-3.5 [--pane-round:1.4rem] max-sm:gap-2 max-sm:px-3.5 max-sm:pt-2 max-sm:pb-2.5 max-sm:[--pane-round:1.1rem] data-open:max-sm:hidden sm:w-76 ${PANE} ${TIPPED}`}
-          data-open={reading ? "" : undefined}
-        >
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="font-display text-[1.3125rem]/6 font-bold max-sm:text-[1.0625rem]/5">
-                Kotako
-              </p>
-              <Doing activity={creature.activity} />
-            </div>
-            {inWater === null ? null : (
-              <div className="group relative shrink-0">
-                <button
-                  aria-label="Make a postcard of this line"
-                  className={`hover:bg-foam/15 -mt-0.5 -mr-1.5 grid size-8 place-items-center rounded-full ${FOCUS}`}
-                  onClick={() => {
-                    setCard(inWater);
-                  }}
-                  type="button"
-                >
-                  <Share
-                    aria-hidden="true"
-                    className="stroke-foam size-4 stroke-2"
-                  />
-                </button>
-                <Tip side="below">Make a postcard</Tip>
-              </div>
-            )}
-          </div>
-          <Asleep
-            activity={creature.activity}
-            clockScale={state.clockScale}
-            now={now}
-            onDiary={onDiary}
-          />
-          <Gauges
-            energy={energyOf(creature)}
-            mood={moodOf(creature)}
-            needs={creature.needs}
-          />
-        </section>
+      <BackFromRoom onReturn={onReturn} room={room} />
+      {bare || room !== null ? null : (
+        <Card
+          carded={
+            calf === null
+              ? cardOfKotako(creature, now, state.clockScale)
+              : cardOfCalf(calf, now, state.clockScale)
+          }
+          onCard={
+            inWater === null
+              ? null
+              : () => {
+                  setCard(inWater);
+                }
+          }
+          onDiary={onDiary}
+          onFollow={state.calf === undefined ? null : onFollow}
+          reading={reading}
+          who={who}
+        />
       )}
       {/*
         The clock, beside the round keys in the other top corner, which the
@@ -385,10 +594,16 @@ export const Reef = ({ opened }: IslandProps) => {
   const onTap = useMemo(() => swimOn(ask, you.id), [ask, you.id]);
 
   const [panel, show] = usePanel(opened);
+  const [asked, setAsked] = useState<Resident>("kotako");
+  const follows = followedOn(state, asked);
+  // A room a visitor is looking round, and a thing chosen in the picture.
+  const [room, setRoom] = useState<Room | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
 
   // Opening a panel and shutting one each make their own little pop.
   const open = useCallback(
     (next: PanelId | null): void => {
+      setSelected(null);
       pop(next !== null);
       show(next);
     },
@@ -408,8 +623,8 @@ export const Reef = ({ opened }: IslandProps) => {
 
   // A narrow screen has no note for a first visit: there it covered Kotako,
   // whom the visitor had come to see.
-  const noted = unmet && beside && panel === null && !bare;
-  const Contents = panel === null ? null : CONTENTS[panel];
+  const noted = unmet && beside && panel === null && !bare && room === null;
+
   useTitle(panel === null ? null : TITLES[panel]);
 
   return (
@@ -428,7 +643,9 @@ export const Reef = ({ opened }: IslandProps) => {
           bare={bare}
           connected={connected}
           covered={panel !== null && beside ? PANEL_COVERS : 0}
+          follows={follows}
           getNow={getNow}
+          onFollow={setAsked}
           onDiary={
             panel === "diary"
               ? null
@@ -440,7 +657,18 @@ export const Reef = ({ opened }: IslandProps) => {
           onMet={noted ? meet : null}
           onRide={onRide}
           onTap={onTap}
+          onPiece={(id) => {
+            if (panel !== "gallery") {
+              open("gallery");
+            }
+
+            setSelected(id);
+          }}
+          onReturn={() => {
+            setRoom(null);
+          }}
           reading={panel !== null}
+          room={room}
           state={state}
           visitors={visitors}
           you={you}
@@ -493,7 +721,7 @@ export const Reef = ({ opened }: IslandProps) => {
           }}
         />
       </div>
-      {panel === null || Contents === null ? null : (
+      {panel === null ? null : (
         <Panel
           onClose={() => {
             open(null);
@@ -503,7 +731,16 @@ export const Reef = ({ opened }: IslandProps) => {
         >
           {/* A new one for each page, so that one page's trouble is not the next's. */}
           <Boundary key={panel}>
-            <Contents coin={state?.coin ?? null} />
+            <PanelPage
+              coin={state?.coin ?? null}
+              onVisit={(visit) => {
+                setRoom(visit);
+                open(null);
+              }}
+              panel={panel}
+              selected={selected}
+              who={follows}
+            />
           </Boundary>
         </Panel>
       )}

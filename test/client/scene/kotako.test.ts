@@ -404,6 +404,24 @@ describe("how Kotako holds itself awake", () => {
     expect(most(reach) - least(reach)).toBeGreaterThan(0.15);
   });
 
+  it("bends over a letter as it writes, and looks up now and then for a word", () => {
+    const writing = through(
+      "writing",
+      "standing",
+      Array.from({ length: 400 }, (_, step) => step * 0.05)
+    );
+
+    const pitch = writing.map((held) => held.headPitch);
+    const reach = writing.map((held) => shoulder(held, 0));
+
+    expect(least(pitch)).toBeLessThan(-0.1);
+    expect(most(pitch)).toBeGreaterThan(0);
+    expect(pitch.filter((value) => value < 0).length).toBeGreaterThan(
+      pitch.filter((value) => value > 0).length
+    );
+    expect(most(reach) - least(reach)).toBeGreaterThan(0.1);
+  });
+
   it("looks about and feels ahead on a wander, as it does looking a thing over", () => {
     for (const kind of ["wandering", "inspecting"] as const) {
       const looking = through(kind, "standing", MINUTE);
@@ -449,6 +467,12 @@ describe("how Kotako holds itself awake", () => {
   it("plays with the visiting fish as it plays in the light", () => {
     expect(through("with_fish", "standing", MINUTE)).toStrictEqual(
       through("play", "standing", MINUTE)
+    );
+  });
+
+  it("hails the whale's calf as it hails the turtle", () => {
+    expect(through("with_calf", "standing", MINUTE)).toStrictEqual(
+      through("greet", "standing", MINUTE)
     );
   });
 

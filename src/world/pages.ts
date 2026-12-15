@@ -1,4 +1,5 @@
 import type { GiftFate, GiftKind } from "./gifts.ts";
+import type { Mount, Piece, Spot } from "./home.ts";
 import type { PlaceId } from "./map.ts";
 import type { WorldEventKind } from "./world.ts";
 
@@ -18,7 +19,16 @@ export interface Errand {
   words: string;
 }
 
-/** One line of a day: a thought of Kotako's, or something that happened. */
+/** Whose diary a page is from: Kotako's, or the whale's calf's. */
+export const RESIDENTS = ["kotako", "calf"] as const;
+
+export type Resident = (typeof RESIDENTS)[number];
+
+/**
+ * One line of a day: a thought of Kotako's, or something that happened. The
+ * calf's diary is made of the same lines, with the water it was in for a
+ * place.
+ */
 export interface DiaryEntry {
   at: number;
   kind: "thought" | WorldEventKind;
@@ -219,24 +229,24 @@ export type GiftAnswer =
   | { ok: false; why: GiftRefusal };
 
 /** One thing Kotako made at the workbench, as it is shown to anyone. */
-export interface MadeThing {
-  id: number;
-  /** What Kotako called it. */
-  title: string;
-  /** One line saying what its picture shows. */
-  shows: string;
+export interface MadeThing extends Piece {
+  /** Where the thing is now. Its picture stays in the gallery either way. */
+  spot: Spot | "stored" | "discarded";
+  /** How it is set up, while it is out. */
+  mount?: Mount;
+  /** The day of Kotako's life it was set out, if that is known. */
+  since?: number;
+  /** How many days it has been out since then. */
+  daysHere?: number;
   /** What Kotako set out to make, in Kotako's own words. */
   what: string;
-  /** How big its picture is, in pixels. */
-  width: number;
-  height: number;
   /** The world time it was finished. */
   at: number;
   day: number;
 }
 
 export interface GalleryPage {
-  /** The latest things Kotako made, newest first. */
+  /** The latest things and any older ones still out, newest first. */
   things: MadeThing[];
   /** How many things Kotako has made in all, which may be more than those. */
   total: number;

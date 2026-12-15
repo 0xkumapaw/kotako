@@ -63,6 +63,9 @@ It is the only place the world on your machine takes them from. Nothing is read 
 # Give Kotako a mind. Without it the stand-in runs, which costs nothing.
 ANTHROPIC_API_KEY=sk-ant-...
 
+# Give the whale's calf a mind. It is only asked while Kotako has one too.
+DEEPSEEK_API_KEY=sk-...
+
 # Open the admin page. At least sixteen characters.
 ADMIN_SECRET=something-long-and-random
 
@@ -105,7 +108,7 @@ http://localhost:4321/studio?doing=sleeping&place=den&hour=22
 
 | Option | What it sets | Default |
 | --- | --- | --- |
-| `doing` | What Kotako is doing: `idle`, `walking`, `waiting`, `thinking`, `inspecting`, `wandering`, `watching`, `browsing`, `making`, `posting`, `sleeping`, or what a place is for, such as `eat` or `play` | `idle` |
+| `doing` | What Kotako is doing: `idle`, `walking`, `waiting`, `thinking`, `inspecting`, `wandering`, `watching`, `browsing`, `making`, `posting`, `with_fish`, `with_calf`, `sleeping`, or what a place is for, such as `eat` or `play` | `idle` |
 | `face` | A [face](/docs/viewer/scene#it-has-a-face) for Kotako to wear whatever it is doing: `content`, `happy`, `delighted`, `blissful`, `curious`, `surprised`, `focused`, `keen`, `sleepy`, `yawning`, `asleep`, `hungry`, `munching`, `grumpy`, `lonely`, `worried`, `bored`, `smug`, `silly` or `dizzy`. `own` leaves Kotako to choose | `own` |
 | `needs` | How full every one of Kotako's needs is, from 0 to 1, to see the faces it has for being short of things | `0.8` |
 | `mood` | How far Kotako's mood has been moved, from -0.8 to 0.3, to see the faces it has for its mood | `0` |
@@ -119,11 +122,16 @@ http://localhost:4321/studio?doing=sleeping&place=den&hour=22
 | `tide` | How high the sea is held: `lowest`, `low`, `middle`, `high` or `highest`. `own` leaves it to the world's own tide at that hour | `own` |
 | `moon` | The moon to hold in the sky, by its phase: `new`, `waxing crescent`, `first quarter`, `waxing gibbous`, `full`, `waning gibbous`, `last quarter` or `waning crescent`. `own` leaves it to the moon of that night | `own` |
 | `month` | The month to hold [the year](/docs/reef/the-year) at, from `1` for January to `12`. `own` leaves it to the month the studio's own day falls in, which is October | `own` |
+| `calf` | What [the whale's calf](/docs/reef/the-calf) is doing: `idle`, `swimming`, `waiting`, `sleeping`, `nurse`, `nap`, `play`, `peer` or `dive`. One of the last five is done in the water it is done in | `idle` |
+| `water` | The water the calf is in, or swims from: `mother`, `edge`, `surface` or `deep` | `mother`, or `edge` with `doing=with_calf` |
+| `waterTo` | The water the calf is swimming to, with `calf=swimming` | `edge` |
+| `follow` | Whom the camera follows, and whose the `thought` and `said` are: `kotako` or `calf` | `kotako` |
 | `since` | How many seconds into the activity to begin | `60` |
 | `speed` | How many times faster than life time passes | `1` |
 | `swing`, `tip` | How far round the camera is swung and how far up it is tipped, in degrees | `0` |
 | `zoom` | How many times further away the camera is than usual | `1` |
 | `tier` | How much work goes into the picture: `full`, `lean` or `plain` | `full` |
+| `display` | `on` sets a thing out in each spot in the Den and the Wreck, each set up a different way, with two things showing in the chest, patterned weed and 100 rests of wear, using the notebook stamps so it works without a maker | off |
 | `gifts` | `on` leaves a few things at the place | off |
 
 The [whale](/docs/viewer/scene#a-whale-goes-by-overhead) keeps to the reef's clock, five minutes to a round from the hour, so `since` says where she is and `speed=0` holds her there: `hour=10&since=147&speed=0` has her over the middle of the reef, and with `place=clams&swing=100&tip=-4` she is in the picture.
@@ -149,7 +157,7 @@ Bun counts only the files its tests load, so one test, `test/measure/measured.te
 
 Run by themselves, `bun test` and `bunx vitest run` measure nothing, so the tests in one file can be run alone: `bun test test/world/map.test.ts`.
 
-Tests cost nothing. Anything that talks to Claude's API is tested against a pretend one, in `test/fake-claude-api.ts`, and anything that talks to X against a pretend X, in `test/fake-x-api.ts`. No test posts anything anywhere. What a page under test asks of the server is answered by the test, and fails if the test has no answer for it. The tests of the Durable Object pin the mind to the stand-in and the clock to real time, whatever your `.dev.vars` says. A few of them, in `test/agent/keyed/`, test what the Durable Object builds to talk to Claude with: they give it a key that is not one, models it knows a price for, and a pretend API in place of the real one. Whatever a Worker under test asks of the network is refused, so that no test can spend money.
+Tests cost nothing. Anything that talks to Claude's API is tested against a pretend one, in `test/fake-claude-api.ts`, anything that talks to X against a pretend X, in `test/fake-x-api.ts`, and anything that talks to DeepSeek against a pretend one, in `test/fake-deepseek-api.ts`. No test posts anything anywhere. What a page under test asks of the server is answered by the test, and fails if the test has no answer for it. The tests of the Durable Object pin the mind to the stand-in and the clock to real time, whatever your `.dev.vars` says. A few of them, in `test/agent/keyed/`, test what the Durable Object builds to talk to Claude with: they give it a key that is not one, models it knows a price for, and a pretend API in place of the real one. Whatever a Worker under test asks of the network is refused, so that no test can spend money.
 
 ## Trying a build
 

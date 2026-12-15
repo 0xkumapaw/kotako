@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { CreatureAgent } from "../../src/server/creature-agent.ts";
 import { loadX, saveX } from "../../src/server/db/store.ts";
 import type { AdminPage, XConnect } from "../../src/world/admin.ts";
-import { HOUR, MINUTE } from "../../src/world/clock.ts";
+import { describeSpan, HOUR, MINUTE, SECOND } from "../../src/world/clock.ts";
+import { postReadyAt } from "../../src/world/posts.ts";
 import { CREATURE_NAME } from "../../src/world/viewer.ts";
 import {
   ORIGIN,
@@ -284,6 +285,151 @@ describe("signing Kotako in to X", () => {
 });
 
 describe("staying signed in to X", () => {
+  it("cannot finish a sign-in after the admin signs out", async () => {
+    const x = pretendX();
+
+    const result = await runInDurableObject(
+      env.CreatureAgent.getByName("signed-out-during-exchange"),
+      async (agent: CreatureAgent, state) => {
+        await agent.onStart();
+        agent.useX(x.ask);
+        const begun = await agent.connectX(ORIGIN);
+        const ticket = x.allow(begun.ok ? begun.url : "");
+        const exchange = agent.finishX(ticket.state, ticket.code);
+        await agent.disconnectX();
+        const outcome = await exchange;
+
+        return { kept: loadX(state.storage.sql), outcome };
+      }
+    );
+
+    expect(result).toMatchObject({
+      kept: { account: null, signingIn: null, tokens: null },
+      outcome: "expired",
+    });
+    expect(x.sent).toHaveLength(1);
+  });
+
+  it("leaves a newer sign-in alone while checking the old account", async () => {
+    const x = pretendX();
+
+    const result = await runInDurableObject(
+      env.CreatureAgent.getByName("changed-during-account-check"),
+      async (agent: CreatureAgent, state) => {
+        await agent.onStart();
+        agent.useX(async (url, init) => {
+          const response = await x.ask(url, init);
+
+          if (url.endsWith("/users/me")) {
+            await agent.connectX(ORIGIN);
+          }
+
+          return response;
+        });
+        const begun = await agent.connectX(ORIGIN);
+        const ticket = x.allow(begun.ok ? begun.url : "");
+        const outcome = await agent.finishX(ticket.state, ticket.code);
+
+        return { kept: loadX(state.storage.sql), outcome };
+      }
+    );
+
+    expect(result.kept.signingIn).not.toBeNull();
+    expect(result).toMatchObject({
+      kept: { account: null, tokens: null },
+      outcome: "expired",
+    });
+  });
+
+  it("discards a renewal that finishes after sign-out", async () => {
+    const x = pretendX();
+    const played = playing([{ text: "Morning.", type: "post" }]);
+
+    const kept = await runInDurableObject(
+      env.CreatureAgent.getByName("signed-out-during-renewal"),
+      async (agent: CreatureAgent, state) => {
+        const morning = await wakeOnX(agent, x, played);
+        await agent.beatAt(morning);
+        runDown(state.storage.sql);
+        agent.useX(async (url, init) => {
+          const response = await x.ask(url, init);
+
+          if (url.endsWith("/token")) {
+            await agent.disconnectX();
+          }
+
+          return response;
+        });
+        agent.startPost();
+        await agent.whenX();
+
+        return loadX(state.storage.sql);
+      }
+    );
+
+    expect(renewals(x)).toHaveLength(1);
+    expect(kept).toMatchObject({ account: null, tokens: null });
+    expect(x.posted).toStrictEqual([]);
+  });
+
+  it("does not let a failed renewal sign a newer session out", async () => {
+    const x = pretendX();
+    const other = pretendX();
+
+    const kept = await runInDurableObject(
+      env.CreatureAgent.getByName("changed-during-renewal"),
+      async (agent: CreatureAgent, state) => {
+        await wakeOnX(agent, x, playing());
+        runDown(state.storage.sql, "expired");
+        agent.useX(async (url, init) => {
+          const response = await x.ask(url, init);
+          await signIn(agent, other);
+
+          return response;
+        });
+        agent.checkMentions();
+        await agent.whenX();
+
+        return loadX(state.storage.sql);
+      }
+    );
+
+    expect(renewals(x)).toHaveLength(1);
+    expect(kept).toMatchObject({
+      account: { handle: "kotako_world" },
+      tokens: { access: "access-1" },
+      trouble: null,
+    });
+  });
+
+  it("does not use a stored account that no longer matches the settings", async () => {
+    const x = pretendX();
+    const played = playing([{ text: "Morning.", type: "post" }]);
+
+    const result = await runInDurableObject(
+      env.CreatureAgent.getByName("changed-handle"),
+      async (agent: CreatureAgent, state) => {
+        const morning = await wakeOnX(agent, x, played);
+        await agent.beatAt(morning);
+        const { sql } = state.storage;
+        const kept = loadX(sql);
+
+        saveX(sql, {
+          ...kept,
+          account: { handle: "previous", id: "100", since: morning },
+        });
+        agent.startPost();
+        const asked = agent.checkMentions();
+        await agent.whenX();
+
+        return { account: agent.readAdmin()?.x?.account, asked };
+      }
+    );
+
+    expect(result).toStrictEqual({ account: null, asked: false });
+    expect(x.posted).toStrictEqual([]);
+  });
+
   it("renews the sign-in before it runs out, once, however many things want it at once", async () => {
     const x = pretendX();
 
@@ -477,16 +623,23 @@ describe("a post of Kotako's own", () => {
     });
   });
 
-  it("is held to twenty-four a day, with half an hour between them", async () => {
+  it("is held to twenty-four a day, with an hour or two between them", async () => {
     const x = pretendX();
     const post = { text: "The tide is out.", type: "post" } as const;
     const played = playing([post, post, post, post, post, post]);
 
-    const queued = await runInDurableObject(
+    const { first, queued, refusedAt } = await runInDurableObject(
       env.CreatureAgent.getByName("twenty-four-a-day"),
       async (agent: CreatureAgent, state) => {
         const morning = await wakeOnX(agent, x, played);
         const { sql } = state.storage;
+
+        const lastPost = (): number =>
+          sql
+            .exec<{ at: number }>(
+              "SELECT MAX(at) AS at FROM x_posts WHERE mention IS NULL"
+            )
+            .one().at;
 
         await agent.beatAt(morning);
 
@@ -502,17 +655,32 @@ describe("a post of Kotako's own", () => {
              VALUES (?, ?, ?, ?, 'Earlier.', 'sent')`,
             `earlier-${earlier}`,
             day,
-            morning - earlier * HOUR,
-            morning - earlier * HOUR
+            morning - (earlier + 2) * HOUR,
+            morning - (earlier + 2) * HOUR
           );
         }
 
-        for (const minutes of [5, 50, 100, 150, 200, 205]) {
+        const firstAt = lastPost();
+        const tooSoon = morning + 5 * MINUTE;
+
+        await agent.beatAt(tooSoon);
+
+        // Each of the next three as soon as the one before allows.
+        for (let next = 0; next < 3; next += 1) {
           // oxlint-disable-next-line no-await-in-loop -- one turn after another.
-          await agent.beatAt(morning + minutes * MINUTE);
+          await agent.beatAt(postReadyAt(lastPost()));
         }
 
-        return postsIn(sql);
+        const allOut = postReadyAt(lastPost());
+
+        await agent.beatAt(allOut);
+        await agent.beatAt(allOut + 5 * MINUTE);
+
+        return {
+          first: { at: firstAt, tooSoon },
+          queued: postsIn(sql),
+          refusedAt: postReadyAt(firstAt) - tooSoon,
+        };
       }
     );
 
@@ -520,7 +688,7 @@ describe("a post of Kotako's own", () => {
       { ok: true, summary: "Writing something on the phone at the Den." },
       {
         ok: false,
-        reason: "You wrote a post not long ago. Give it another 25 minutes.",
+        reason: `You wrote a post not long ago. Give it another ${describeSpan(refusedAt)}.`,
       },
       { ok: true, summary: "Writing something on the phone at the Den." },
       { ok: true, summary: "Writing something on the phone at the Den." },
@@ -533,8 +701,8 @@ describe("a post of Kotako's own", () => {
       24, 3, 3, 2, 1, 0, 0,
     ]);
     expect(played.seen[1]?.x).toMatchObject({
-      lastPostSeconds: 5 * 60,
-      postReadyInSeconds: 25 * 60,
+      lastPostSeconds: (first.tooSoon - first.at) / SECOND,
+      postReadyInSeconds: Math.ceil(refusedAt / SECOND),
     });
   });
 

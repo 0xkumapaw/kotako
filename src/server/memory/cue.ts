@@ -26,6 +26,7 @@ export const cueOf = (observation: Observation): string =>
       : [LANDMARKS[observation.landmark].name]),
     observation.weather,
     ...(observation.tide === null ? [] : [`${observation.tide} tide`]),
+    ...observation.nearby.map(({ title }) => title),
     ...observation.news.map(tellKotako),
   ].join(". ");
 

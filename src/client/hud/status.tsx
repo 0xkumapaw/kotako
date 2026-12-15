@@ -1,14 +1,9 @@
 import { Haze, Moon, Sun, ThermometerSun, Wind } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-import type { Activity } from "../../world/activities.ts";
 import { formatClock } from "../../world/clock.ts";
 import type { DayPhase } from "../../world/clock.ts";
-import {
-  describeDoing,
-  describeWaking,
-  describeWeather,
-} from "../../world/describe.ts";
+import { describeWeather } from "../../world/describe.ts";
 import type { Weather } from "../../world/weather.ts";
 import { hrefFor } from "../routes.ts";
 import { PANE } from "./surface.ts";
@@ -64,38 +59,37 @@ export const Time = ({ now, weather, phase }: TimeProps) => {
 };
 
 interface DoingProps {
-  activity: Activity;
+  /** What whoever the card is of is doing, in the world's words. */
+  text: string;
 }
 
 /**
- * What Kotako is doing right now, such as "Swimming to the Wreck". It is
- * written under Kotako's name on the card, small and plain.
+ * What Kotako is doing right now, such as "Swimming to the Wreck", or the
+ * whale's calf when the card is its. It is written under the name on the
+ * card, small and plain.
  */
-export const Doing = ({ activity }: DoingProps) => (
+export const Doing = ({ text }: DoingProps) => (
   <p className="text-sm/5 font-medium text-pretty opacity-90 max-sm:text-[0.8125rem]/4.5">
-    {describeDoing(activity)}
+    {text}
   </p>
 );
 
 interface AsleepProps {
-  activity: Activity;
-  /** The moment on the reef, in world time. */
-  now: number;
-  /** How fast the reef's clock runs: 1 unless it has been sped up. */
-  clockScale: number;
+  /** Whether whoever the card is of is asleep. */
+  asleep: boolean;
+  /** How long until it wakes, such as "Wakes in 3 hours", if that is known. */
+  waking: string | null;
   /** Opens the diary over the reef. Null while the diary is open. */
   onDiary: (() => void) | null;
 }
 
 /**
- * A line across the card while Kotako is asleep, when there is
- * nothing to watch: how long until Kotako wakes, and the way to what Kotako
- * did with the day. It is nothing at all while Kotako is up.
+ * A line across the card while whoever it is of is asleep, when there is
+ * nothing to watch: how long until it wakes, and the way to what it did
+ * with the day. It is nothing at all while it is up.
  */
-export const Asleep = ({ activity, now, clockScale, onDiary }: AsleepProps) => {
-  const waking = describeWaking(activity, now, clockScale);
-
-  if (activity.kind !== "sleeping" || (waking === null && onDiary === null)) {
+export const Asleep = ({ asleep, waking, onDiary }: AsleepProps) => {
+  if (!asleep || (waking === null && onDiary === null)) {
     return null;
   }
 

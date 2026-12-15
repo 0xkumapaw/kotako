@@ -111,8 +111,8 @@ const byDay = (sql: SqlStorage, rows: string, since: number): SpendRow[] =>
  * What was spent on each real day from a moment on, by what it went on.
  * Turns that have been pruned are counted from their day's line, and the
  * checks on what is shown are counted with the mind, as spending of its own
- * and no turns. It is asked
- * in two parts, because SQLite here joins no more than five lists into one.
+ * and no turns. Looking at a letter is counted with the gifts. It is asked
+ * in parts, because SQLite here joins no more than five lists into one.
  */
 export const spendSince = (sql: SqlStorage, since: number): SpendRow[] => [
   ...byDay(
@@ -124,6 +124,9 @@ export const spendSince = (sql: SqlStorage, since: number): SpendRow[] => [
      SELECT day_start, 'mind', dollars, turns FROM turn_days
      UNION ALL
      SELECT ${dayOf("judged_real_at")}, 'gifts', dollars, 1 FROM x_mentions
+     WHERE judged_real_at IS NOT NULL
+     UNION ALL
+     SELECT ${dayOf("judged_real_at")}, 'gifts', dollars, 1 FROM mail_in
      WHERE judged_real_at IS NOT NULL
      UNION ALL
      SELECT ${dayOf("real_at")}, 'mind', dollars, 0 FROM checks`,
@@ -140,7 +143,19 @@ export const spendSince = (sql: SqlStorage, since: number): SpendRow[] => [
      SELECT ${dayOf("judged_real_at")}, 'gifts', dollars, 1 FROM gifts
      WHERE judged_real_at IS NOT NULL
      UNION ALL
-     SELECT ${dayOf("real_at")}, 'making', dollars, 1 FROM makes`,
+     SELECT ${dayOf("real_at")}, 'making', dollars, 1 FROM makes
+`,
+    since
+  ),
+  // The whale's calf: its turns, and the lines it answered before it had
+  // turns of its own.
+  ...byDay(
+    sql,
+    `SELECT ${dayOf("real_at")} AS day_start, 'calf' AS kind, dollars,
+            1 AS calls
+     FROM calf_turns
+     UNION ALL
+     SELECT ${dayOf("real_at")}, 'calf', dollars, 1 FROM calf_lines`,
     since
   ),
 ];
@@ -157,7 +172,10 @@ export const spentEver = (sql: SqlStorage): number =>
          COALESCE((SELECT SUM(dollars) FROM gifts), 0) +
          COALESCE((SELECT SUM(dollars) FROM makes), 0) +
          COALESCE((SELECT SUM(dollars) FROM x_mentions), 0) +
-         COALESCE((SELECT SUM(dollars) FROM checks), 0) AS dollars`
+         COALESCE((SELECT SUM(dollars) FROM checks), 0) +
+         COALESCE((SELECT SUM(dollars) FROM calf_lines), 0) +
+         COALESCE((SELECT SUM(dollars) FROM calf_turns), 0) +
+         COALESCE((SELECT SUM(dollars) FROM mail_in), 0) AS dollars`
     )
     .one().dollars;
 

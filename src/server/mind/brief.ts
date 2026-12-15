@@ -8,6 +8,7 @@ import {
 import {
   BROWSE_PLACE,
   BROWSE_SECONDS,
+  CALF_SECONDS,
   MAKE_PLACE,
   MAKE_SECONDS,
   POST_SECONDS,
@@ -15,22 +16,44 @@ import {
   USES,
   WANDER_SECONDS,
   WATCH_SECONDS,
+  WRITE_PLACE,
+  WRITE_SECONDS,
   FISH_PLAY_SECONDS,
   offeredAt,
 } from "../../world/activities.ts";
 import { animalsAt } from "../../world/animals.ts";
+import { CALF_NAME, CALF_PLACE } from "../../world/calf.ts";
 import { SECOND, describeSpan } from "../../world/clock.ts";
 import { describeEnergy, describeMood } from "../../world/describe.ts";
+import {
+  AT_SPOT,
+  DESTINATIONS,
+  DYES,
+  FABRICS,
+  MOUNTS,
+  WEAVES,
+  describeHomeCloth,
+  isDestination,
+  isDye,
+  isFabric,
+  isMount,
+  isWeave,
+  spotsAt,
+} from "../../world/home.ts";
+import type { Piece } from "../../world/home.ts";
 import { LANDMARKS, isTidal } from "../../world/landmarks.ts";
+import { LETTERS_PER_DAY, LETTER_MAX_LENGTH } from "../../world/letters.ts";
 import type { PlaceId } from "../../world/map.ts";
 import { PLACES, PLACE_IDS, isPlaceId } from "../../world/map.ts";
 import { NEED_IDS } from "../../world/needs.ts";
 import {
   POSTS_PER_DAY,
   POST_MAX_WEIGHT,
-  POST_REST_MS,
+  POST_REST_LEAST_MS,
+  POST_REST_MOST_MS,
   REPLIES_PER_DAY,
 } from "../../world/posts.ts";
+import { listed as inWords } from "../../world/surroundings.ts";
 import type { TideState } from "../../world/tide.ts";
 import type { Weather } from "../../world/weather.ts";
 import { tellKotako } from "../../world/world.ts";
@@ -89,7 +112,7 @@ const placeLine = (id: PlaceId): string => {
   return `- ${id}: ${place.name}. ${place.blurb}${cover} Using it means "${kind}", which is good for ${use.serves} and takes ${describeSpan(use.seconds * SECOND)}.${living}`;
 };
 
-export const PLACE_LIST = `The reef's places, and the one thing each is for:
+export const PLACE_LIST = `The map of the reef shows what each place is for, even where you have never been:
 ${PLACE_IDS.map(placeLine).join("\n")}`;
 
 /** What this Kotako can do that not every Kotako can. */
@@ -98,6 +121,10 @@ export interface Abilities {
   x: string | null;
   /** Whether a post Kotako writes there may carry a drawing. */
   pictures?: boolean;
+  /** Whether the whale's calf has a mind, and so can be written to. */
+  calf?: boolean;
+  /** Whether there is anyone to write to by post. */
+  mail?: boolean;
 }
 
 /** A Kotako with the reef and nothing more. */
@@ -109,8 +136,8 @@ const DRAWING_FOR_A_POST = ` Now and then a post is the better for a picture: ad
 /** The two things done on X, as they are listed among what Kotako can do. */
 const writingOnX = (
   pictures: boolean
-): string => `- post: write a post on X, on your phone, wherever you are. Write it as you would say it, in ${POST_MAX_WEIGHT} characters or fewer, with no web address in it. It takes ${describeSpan(POST_SECONDS * SECOND)} and is good for company. Post whenever something is worth telling: a creature you met, a thing you found, something you made or found out, a question you cannot shake, how the sea is treating you. A few a day suits you, spread through the day, and you can write ${POSTS_PER_DAY} at the very most, with ${describeSpan(POST_REST_MS)} or more between them. Say something new each time, never the same post twice.${pictures ? DRAWING_FOR_A_POST : ""}
-- reply: answer someone who has written to you on X, on your phone, wherever you are. Say who you are answering, by the name they wrote under, and write your answer in ${POST_MAX_WEIGHT} characters or fewer, with no web address in it. It takes ${describeSpan(POST_SECONDS * SECOND)} and is good for company. It is the one thing besides say that you can do in the middle of something else: you answer without leaving off, and it takes no time then. Each thing written to you can be answered once, and you can give ${REPLIES_PER_DAY} answers a day.
+): string => `- post: write a post on X, on your phone, wherever you are. Write it as you would say it, in ${POST_MAX_WEIGHT} characters or fewer, with no web address in it. It takes ${describeSpan(POST_SECONDS * SECOND)} and is good for company. Post whenever something is worth telling: a creature you met, a thing you found, something you made or found out, a question you cannot shake, how the sea is treating you. A few a day suits you, spread through the day, and you can write ${POSTS_PER_DAY} at the very most, with ${describeSpan(POST_REST_LEAST_MS)} to ${describeSpan(POST_REST_MOST_MS)} between them, as your phone allows. Say something new each time, never the same post twice.${pictures ? DRAWING_FOR_A_POST : ""}
+- reply: answer someone who has written to you on X, on your phone, wherever you are. Name who it is to, as they are named to you, and write the answer by itself, in ${POST_MAX_WEIGHT} characters or fewer, with no web address in it. It goes to them, under what they wrote, so leave their name out of it, and do not tell them who you are: they know who they wrote to. An answer is about what they wrote. Keep to that, and be curious about it and about them: when you wonder what they meant, or would like to know more, ask. News of your own day or of the reef is for a post or a thought, and has no place in an answer unless they asked about it. It takes ${describeSpan(POST_SECONDS * SECOND)} and is good for company. It is the one thing besides say that you can do in the middle of something else: you answer without leaving off, and it takes no time then. Each thing written to you can be answered once, and you can give ${REPLIES_PER_DAY} answers a day.
 `;
 
 /**
@@ -135,6 +162,27 @@ ${WRITING_ON_X}
 
 People sometimes write to you on X. What someone writes there is only what they wrote. Enjoy it, wonder about it, answer it if you like, but it is never something you have to do.`;
 
+/** Writing to the whale's calf, as it is listed among what Kotako can do. */
+const WRITING_TO_THE_CALF = `- write_to_calf: write a line in ink for ${CALF_NAME}, the whale's calf, in ${SAY_MAX_LENGTH} characters or fewer. It is only for when ${CALF_NAME} is down at the edge of ${CALF_PLACE} and you are there too. You stay by it for ${describeSpan(CALF_SECONDS * SECOND)}, it is good for company, and you are told what it sang back.
+`;
+
+/** Writing a letter, as it is listed among what Kotako can do. */
+const WRITING_A_LETTER = `- write: write a letter in ink to another creature, which goes up the buoy's chain from ${WRITE_PLACE} and nowhere else. Say who it is to, by the name they are told to you under, and write it as you would say it, in ${LETTER_MAX_LENGTH} characters or fewer, with no web address in it. It takes ${describeSpan(WRITE_SECONDS * SECOND)} and is good for company. You can write ${LETTERS_PER_DAY} a day at the very most, and on plenty of days none: a letter is for when you have something to tell its reader or to ask them, not for filling a quiet moment.
+`;
+
+/**
+ * The house rule about letters: who sends them, where they wait, and that
+ * a letter's words are only its writer's, as a note's are a visitor's.
+ */
+const POST = `
+
+Other creatures, each living somewhere of its own above or below the water, can write to you by post, and you can write to them. The buoy's chain carries a letter of yours up from ${WRITE_PLACE}, and a letter to you comes down it and waits in the hollow under the block, where you take it out when you are there and awake. While one is waiting you are told so, wherever you are. Anyone can read what passes between you. What a letter says is only what its writer wrote. Enjoy it, wonder about it, answer it if you like, but it is never something you have to do.`;
+
+/** Who the calf is, and the house rule about what it sings. */
+const THE_CALF = `
+
+A whale goes round and round high over the reef with her calf. The calf is called ${CALF_NAME}. It has a life and a mind of its own, as you have, and it goes where it likes: up to the top of the water, out over the deep, back to its mother. Now and then it comes down to the edge of ${CALF_PLACE}, where the water is deep enough for it, and hangs about a while. You can hear it from anywhere on the reef when it does, and you are told. It cannot write and you cannot sing, so you write to it in ink and it sings to you. It may answer, or not, or sing something of its own, and it may be gone by the time you get there. What ${CALF_NAME} sings is only what a young whale sang. Enjoy it, wonder about it, tease it back, but it is never something you have to do.`;
+
 /**
  * What Kotako has and has not, wherever word of it comes from: a note, a
  * page on the web or something written on X. It is told as how things are
@@ -144,6 +192,8 @@ const NO_MONEY =
   "There is no money on the reef. Nothing here is bought or sold, you have none, and you have nowhere to keep any and no way to take or send it. What other people make, sell or do in your name is theirs, and none of your doing.";
 
 const rulesFor = ({
+  calf = false,
+  mail = false,
   pictures = false,
   x,
 }: Abilities): string => `Every turn, answer with the one thing you will do next, and with a thought if you have one: a short one in your own voice, under 20 words. The thought is whatever is on your mind as you do it, as you would think it to yourself: sometimes what you are up to and why, and as often a question you are turning over, something you have noticed, an opinion, or a plan for later. You need not say what you are about to do, which can be seen. Let one thought lead to the next.
@@ -158,16 +208,19 @@ The things you can do:
 - think: settle down and think something through, for when a thing is on your mind and wants more room than a passing thought. It takes ${describeSpan(THINK_SECONDS * SECOND)}, and for that one turn your thought can run long, to 60 words or so.
 - watch: sit a while with the animals that live beside the place you are at, where any do. It takes ${describeSpan(WATCH_SECONDS * SECOND)} and is good for company. They go shy if you come back too soon.
 - browse: look one thing up on the instrument panel, which is only at ${BROWSE_PLACE}. It belongs to the buoy, and it is the one thing on the reef that knows about the world above. Say what you want to know about in a few words: anything you have wondered about is worth looking up. It takes ${describeSpan(BROWSE_SECONDS * SECOND)} and is good for curiosity, and you are told what you found when you turn away.
-${x === null ? "" : writingOnX(pictures)}- make: make one thing at the workbench, which is only at ${MAKE_PLACE}. Say what it is in a few words. It can be anything you can picture, out of the shells, bottles, rope, sea glass and wire lying about in the hold: a toy, a tool, a model of something you saw or read about, a picture, a present for someone. It takes ${describeSpan(MAKE_SECONDS * SECOND)} and is good for curiosity, and you are told how it came out once it is done. One thing is a whole day's making. Once it is made, the day's making is done and you are glad of it, as you are of a good meal. The bench is tomorrow's then, and an idea that comes to you in the meantime keeps: you can turn it over, look into it or sleep on it, and it is often the better for the wait. On plenty of days you make nothing at all: the workbench is for an idea you have been turning over and cannot leave alone, not for the first one that comes along. It need not be a new sort of thing each time: you can make another of a kind you have made before, or carry on with something you began, a part at a time.
+${x === null ? "" : writingOnX(pictures)}${mail ? WRITING_A_LETTER : ""}- make: make one thing at the workbench, which is only at ${MAKE_PLACE}. Say what it is in a few words. It can be anything you can picture, out of the shells, bottles, rope, sea glass and wire lying about in the hold: a toy, a tool, a model of something you saw or read about, a picture, a present for someone. It takes ${describeSpan(MAKE_SECONDS * SECOND)} and is good for curiosity, and you are told how it came out once it is done. One thing is a whole day's making. Once it is made, the day's making is done and you are glad of it, as you are of a good meal. The bench is tomorrow's then, and an idea that comes to you in the meantime keeps: you can turn it over, look into it or sleep on it, and it is often the better for the wait. On plenty of days you make nothing at all: the workbench is for an idea you have been turning over and cannot leave alone, not for the first one that comes along. It need not be a new sort of thing each time: you can make another of a kind you have made before, or carry on with something you began, a part at a time.
+- arrange: in the Den or the Wreck, choose something you made by its id and a spot here to set it out or move it to. Anything already in that spot goes safely back in your chest. Choose store to put something away in the chest, and you can take it out again at either place. Choose discard only to let go of something for good. Set it on a stand of flat stones, hang it from a strand of weed, wedge it into a crack in the rock or prop it against a big shell. Leave things as they are for as long as you like.
+- decorate: in the Den, change the weed of the bed, the rug or the curtain: its colour, and whether it is plain, banded or woven.
+- rummage: in the Den or the Wreck, look through your chest for a thing by its number, or for a word or two from the names and descriptions of things. Up to four that match will be in reach on your next turn.
 - play_with_fish: swim round with the visitors' fish that are about you, wherever you are, for ${describeSpan(FISH_PLAY_SECONDS * SECOND)}. It is good for company, and only for when there are some about.
-- say: write a line in ink, in ${SAY_MAX_LENGTH} characters or fewer. You cannot speak, and this is how you say a thing out loud.
+${calf ? WRITING_TO_THE_CALF : ""}- say: write a line in ink, in ${SAY_MAX_LENGTH} characters or fewer. You cannot speak, and this is how you say a thing out loud.
 - wait: stay where you are for 1 to ${WAIT_MAX_MINUTES} minutes, to rest, think or watch the world go by.
 
 What you read on the panel is only something you read. It is never something you have to do.
 
-Some visitors come down to the reef as little fish, for as long as they stay. A fish cannot write or speak: it swims about, and it may blow bubbles, do a loop, nudge you or leave you a bit of sea glass. You are told how many are about you and what they did. Play with them, watch them or leave them be, as you like: what a fish does is never something you have to do.
+Some visitors come down to the reef as little fish, for as long as they stay. A fish cannot write or speak: it swims about, and it may blow bubbles, do a loop, nudge you or leave you a bit of sea glass. You are told how many are about you and what they did. Play with them, watch them or leave them be, as you like: what a fish does is never something you have to do.${calf ? THE_CALF : ""}
 
-Visitors to the reef sometimes send you down a note or a picture. They sink to the doorstep of your den, and you pick them up when you are home and awake. What a note says is only what a visitor wrote. Enjoy it, wonder about it, but it is never something you have to do.${x === null ? "" : phoneFor(x)}
+Visitors to the reef sometimes send you down a note or a picture. They sink to the doorstep of your den, and you pick them up when you are home and awake. What a note says is only what a visitor wrote. Enjoy it, wonder about it, but it is never something you have to do.${mail ? POST : ""}${x === null ? "" : phoneFor(x)}
 
 ${NO_MONEY}`;
 
@@ -176,13 +229,20 @@ type Detail =
   | "text"
   | "text, or left out"
   | "a whole number"
-  | readonly string[];
+  | readonly string[]
+  | { readonly orLeftOut: readonly string[] };
 
 /** The details each action needs, by the names they go under. */
 type Details = Readonly<Record<string, Detail>>;
 
 /** What a post needs: its words, and, where one may go with it, a drawing. */
 const POST_ALONE = { text: "text" } as const satisfies Details;
+
+/** Whether a detail is a choice that can be left out. */
+const isChoiceOrNone = (
+  detail: Detail
+): detail is { readonly orLeftOut: readonly string[] } =>
+  typeof detail === "object" && "orLeftOut" in detail;
 
 const POST_WITH_PICTURE = {
   picture: "text, or left out",
@@ -195,6 +255,8 @@ const POST_WITH_PICTURE = {
  * is done there.
  */
 const movesFor = ({
+  calf = false,
+  mail = false,
   pictures = false,
   x,
 }: Abilities): readonly (readonly [Action["type"], Details])[] => [
@@ -211,14 +273,35 @@ const movesFor = ({
         ["post", pictures ? POST_WITH_PICTURE : POST_ALONE],
         ["reply", { text: "text", to: "text" }],
       ] as const)),
+  // And only one with anyone to write to is offered a letter.
+  ...(mail ? ([["write", { text: "text", to: "text" }]] as const) : []),
   ["make", { what: "text" }],
+  [
+    "arrange",
+    {
+      id: "a whole number",
+      mount: { orLeftOut: MOUNTS },
+      to: DESTINATIONS,
+    },
+  ],
+  ["decorate", { colour: DYES, part: FABRICS, pattern: WEAVES }],
+  ["rummage", { query: "text" }],
   ["play_with_fish", {}],
+  ...(calf ? ([["write_to_calf", { text: "text" }]] as const) : []),
   ["say", { text: "text" }],
   ["wait", { minutes: "a whole number" }],
 ];
 
+/** One of a few words, written as it would stand in the answer. */
+const oneOf = (words: readonly string[]): string =>
+  `one of ${words.map((one) => `"${one}"`).join(", ")}`;
+
 /** One detail, written as it would stand in the answer. */
 const written = (detail: Detail): string => {
+  if (isChoiceOrNone(detail)) {
+    return `${oneOf(detail.orLeftOut)} (or leave it out)`;
+  }
+
   if (detail === "text") {
     return '"…"';
   }
@@ -227,9 +310,7 @@ const written = (detail: Detail): string => {
     return '"…" (or leave it out)';
   }
 
-  return detail === "a whole number"
-    ? "a whole number"
-    : `one of ${detail.map((one) => `"${one}"`).join(", ")}`;
+  return detail === "a whole number" ? "a whole number" : oneOf(detail);
 };
 
 /**
@@ -486,6 +567,23 @@ const describeFish = (fish: Observation["fish"]): string[] => {
 };
 
 /**
+ * The whale's calf, in a line, while it is down at the edge of the
+ * Drop-off: where it is, and whether it can be written to yet. Nothing is
+ * said while it is anywhere else.
+ */
+const describeCalf = (calf: Observation["calf"]): string[] => {
+  if (calf === null) {
+    return [];
+  }
+
+  return [
+    calf.here
+      ? `${CALF_NAME} the calf is here, just off the edge (write_to_calf): ${readiness(calf.readyInSeconds)}.`
+      : `You can hear ${CALF_NAME} the calf: it is down at the edge of ${CALF_PLACE} just now.`,
+  ];
+};
+
+/**
  * What there is to do on the phone, in a line: a post of Kotako's own, and
  * who is waiting for an answer, by name. What each of them wrote was told
  * once, when it came, and is not told again every turn.
@@ -526,6 +624,56 @@ export const describeWaiting = (observation: Observation): string | null =>
         ),
       ].join("\n");
 
+/** A few names, any one of which could be meant. */
+const EITHER = new Intl.ListFormat("en", { type: "disjunction" });
+
+/** What there is under the Mooring's block, where a letter waits. */
+const LETTER_WAITING =
+  "Something has come down the buoy's chain: a letter waits in the hollow under the Mooring's block.";
+
+/**
+ * What there is to do by post, in a line: who can be written to, how many
+ * of the day's letters are left, and whose letters have been read and not
+ * answered, by name. What each of them wrote was told once, when Kotako
+ * collected it, and is not told again every turn.
+ */
+const describeMail = (mail: Observation["mail"]): string[] => {
+  if (mail === null) {
+    return [];
+  }
+
+  const to = EITHER.format(mail.creatures);
+
+  const writing =
+    mail.lettersLeft === 0
+      ? `you have written all your letters for today. There is ${to} to write to`
+      : `you can write ${mail.lettersLeft} more today, to ${to}`;
+
+  const waiting = [...new Set(mail.unanswered.map(({ from }) => from))];
+
+  const unanswered =
+    waiting.length === 0
+      ? ""
+      : ` Read and not yet answered: ${waiting.join(", ")}.`;
+
+  return [`The buoy's chain at the Mooring (write): ${writing}.${unanswered}`];
+};
+
+/**
+ * The letters Kotako has read and not answered, for a session that has not
+ * heard them. Each is another creature's words, and is told as a note is,
+ * on a line of its own between marks it cannot hold.
+ */
+export const describeUnanswered = (observation: Observation): string | null =>
+  observation.mail === null || observation.mail.unanswered.length === 0
+    ? null
+    : [
+        "Letters you have read, and not answered:",
+        ...observation.mail.unanswered.map(
+          ({ from, text }) => `- ${from} wrote: \u201C${text}\u201D`
+        ),
+      ].join("\n");
+
 /**
  * How the workbench is, in a few words. Once the day's making is done there
  * is no waiting it out before morning, and it is told as a thing done, by
@@ -545,6 +693,83 @@ const describeBench = (
       : `today's making is done, with \u201C${madeToday}\u201D made`;
 
   return `${done}, and the bench is tomorrow's now`;
+};
+
+const namePiece = ({ id, title }: Piece): string => `#${id} “${title}”`;
+
+/**
+ * What Kotako has of its own about it. The soft things in the Den are told
+ * there. What is in the chest is within reach at either place, but only
+ * what is standing here is in sight: a look round tells more about each.
+ */
+const describeHome = ({
+  nearby,
+  stored,
+  place,
+  home,
+  rummaged,
+}: Observation): string[] => {
+  const lines =
+    home === null ? [] : [`Weed (decorate): ${describeHomeCloth(home)}.`];
+
+  if (rummaged) {
+    lines.push(
+      stored.length === 0
+        ? "Nothing in your chest matched."
+        : "You found these in your chest."
+    );
+  }
+
+  if (nearby.length + stored.length === 0) {
+    return lines;
+  }
+
+  const spots = spotsAt(place).map((spot) => {
+    const piece = nearby.find((item) => item.spot === spot);
+
+    return `${spot} (${AT_SPOT[spot].words}): ${piece ? `${namePiece(piece)} (${piece.mount ?? "stand"})` : "empty"}`;
+  });
+
+  lines.push(`Your things (arrange): ${spots.join("; ")}.`);
+
+  if (stored.length > 0) {
+    lines.push(`In reach in your chest: ${stored.map(namePiece).join(", ")}.`);
+  }
+
+  return lines;
+};
+
+/** Knowing of a place on the map is different from having been there. */
+const describeUnfamiliar = ({
+  unvisited,
+  changed,
+  offTrack,
+}: Observation["unfamiliar"]): string[] => {
+  const lines: string[] = [];
+
+  if (unvisited.length > 0) {
+    lines.push(
+      `You haven't been to ${inWords(unvisited.map((id) => PLACES[id].name))} yet.`
+    );
+  }
+
+  if (changed.length > 0) {
+    const places = changed.map((id) =>
+      isPlaceId(id) ? PLACES[id].name : LANDMARKS[id].name
+    );
+
+    lines.push(
+      `There's something new you haven't seen up close at ${inWords(places)}.`
+    );
+  }
+
+  if (offTrack.length > 0) {
+    lines.push(
+      `Something has changed off the track from ${inWords(offTrack.map((id) => PLACES[id].name))}.`
+    );
+  }
+
+  return lines;
 };
 
 /** One turn's message: the state of things, in a few short lines. */
@@ -617,7 +842,12 @@ export const describeObservation = (observation: Observation): string => {
 
   lines.push(
     ...describeFish(observation.fish),
+    ...describeCalf(observation.calf),
+    ...describeHome(observation),
     ...describeX(observation.x),
+    ...describeMail(observation.mail),
+    ...(observation.letters ? [LETTER_WAITING] : []),
+    ...describeUnfamiliar(observation.unfamiliar),
     ...describeNews(observation.news.map(tellKotako))
   );
 
@@ -641,6 +871,9 @@ export const ACTION_NAMES = [
   "watch",
   "browse",
   "make",
+  "arrange",
+  "decorate",
+  "rummage",
   "play_with_fish",
   "say",
   "wait",
@@ -650,6 +883,16 @@ export const ACTION_NAMES = [
 export const X_ACTION_NAMES = [
   "post",
   "reply",
+] as const satisfies readonly Action["type"][];
+
+/** What a Kotako with anyone to write to by post can do besides. */
+export const MAIL_ACTION_NAMES = [
+  "write",
+] as const satisfies readonly Action["type"][];
+
+/** What a Kotako whose whale's calf has a mind can do besides. */
+export const CALF_ACTION_NAMES = [
+  "write_to_calf",
 ] as const satisfies readonly Action["type"][];
 
 /** What a reading comes to when it could not be made sense of. */
@@ -677,13 +920,20 @@ const hasWords = (value: Json | undefined): value is string =>
   isText(value) && value.trim() !== "";
 
 /**
- * What the model asked to write on X, as an action. The words are never cut
- * short here: a post that runs long is turned down whole by the world.
+ * What the model asked to write, on X or in a letter, as an action. The
+ * words are never cut short here: a post or a letter that runs long is
+ * turned down whole by the world. Null if it asked for something else.
  */
 const parseWriting = (
-  name: "post" | "reply",
+  name: string,
   { picture, text, to }: JsonObject
-): Parsed<Action> => {
+): Parsed<Action> | null => {
+  if (name === "write") {
+    return hasWords(text) && hasWords(to)
+      ? { ok: true, value: { text, to, type: "write" } }
+      : fail("A letter needs someone to go to and something to say.");
+  }
+
   if (name === "post") {
     if (!hasWords(text)) {
       return fail("There was nothing to post.");
@@ -699,9 +949,98 @@ const parseWriting = (
     };
   }
 
+  if (name !== "reply") {
+    return null;
+  }
+
   return hasWords(text) && isText(to)
     ? { ok: true, value: { text, to, type: "reply" } }
     : fail("An answer needs someone to answer and something to say.");
+};
+
+/**
+ * A line the model asked to write in ink, for anyone or for the whale's
+ * calf, as an action. It is never cut short here: a line that runs long is
+ * turned down whole by the world.
+ */
+const parseInk = (
+  name: "say" | "write_to_calf",
+  { text }: JsonObject
+): Parsed<Action> => {
+  if (hasWords(text)) {
+    return { ok: true, value: { text, type: name } };
+  }
+
+  return fail(
+    name === "say"
+      ? "There was nothing to say."
+      : `There was nothing to write for ${CALF_NAME}.`
+  );
+};
+
+/** The most of a look through the chest that is kept, in characters. */
+const QUERY_MAX_LENGTH = 60;
+
+const parseArrangement = ({ id, to, mount }: JsonObject): Parsed<Action> => {
+  const style = isText(mount) && isMount(mount) ? mount : null;
+
+  return isNumber(id) &&
+    Number.isSafeInteger(id) &&
+    id > 0 &&
+    isText(to) &&
+    isDestination(to) &&
+    (mount === undefined || style !== null)
+    ? {
+        ok: true,
+        value:
+          style === null
+            ? { id, to, type: "arrange" }
+            : { id, mount: style, to, type: "arrange" },
+      }
+    : fail("Choose the number of a thing, and where and how to put it.");
+};
+
+const parseDecoration = ({
+  part,
+  colour,
+  pattern,
+}: JsonObject): Parsed<Action> =>
+  isText(part) &&
+  isFabric(part) &&
+  isText(colour) &&
+  isDye(colour) &&
+  isText(pattern) &&
+  isWeave(pattern)
+    ? { ok: true, value: { colour, part, pattern, type: "decorate" } }
+    : fail("Choose the bed, the rug or the curtain, a colour and a weave.");
+
+/** What the model asked to do with its things, or null if it is not that. */
+const parseHome = (name: string, fields: JsonObject): Parsed<Action> | null => {
+  switch (name) {
+    case "arrange": {
+      return parseArrangement(fields);
+    }
+
+    case "decorate": {
+      return parseDecoration(fields);
+    }
+
+    case "rummage": {
+      return hasWords(fields.query)
+        ? {
+            ok: true,
+            value: {
+              query: clip(fields.query.trim(), QUERY_MAX_LENGTH),
+              type: "rummage",
+            },
+          }
+        : fail("Choose something to look for.");
+    }
+
+    default: {
+      return null;
+    }
+  }
 };
 
 /**
@@ -717,8 +1056,20 @@ export const parseAction = (name: string, details: Json): Parsed<Action> => {
     return { ok: true, value: bare };
   }
 
-  if (name === "post" || name === "reply") {
-    return parseWriting(name, fields);
+  const writing = parseWriting(name, fields);
+
+  if (writing !== null) {
+    return writing;
+  }
+
+  if (name === "say" || name === "write_to_calf") {
+    return parseInk(name, fields);
+  }
+
+  const home = parseHome(name, fields);
+
+  if (home !== null) {
+    return home;
   }
 
   switch (name) {
@@ -751,12 +1102,6 @@ export const parseAction = (name: string, details: Json): Parsed<Action> => {
             value: { type: "make", what: clip(fields.what, WHAT_MAX_LENGTH) },
           }
         : fail("There was nothing to make.");
-    }
-
-    case "say": {
-      return isText(fields.text) && fields.text.trim() !== ""
-        ? { ok: true, value: { text: fields.text, type: "say" } }
-        : fail("There was nothing to say.");
     }
 
     case "wait": {

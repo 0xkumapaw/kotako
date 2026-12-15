@@ -6,6 +6,7 @@ import { areLampsComingOn, isDark } from "./daylight.ts";
 import type { LandmarkId } from "./landmarks.ts";
 import { LANDMARKS, isUncovered, landmarksNear } from "./landmarks.ts";
 import type { PlaceId } from "./map.ts";
+import { isPlaceId } from "./map.ts";
 import type { MoonPhase } from "./moon.ts";
 import { moonAt } from "./moon.ts";
 import { createRandom, hash32 } from "./random.ts";
@@ -30,126 +31,148 @@ import { yearAt } from "./year.ts";
  */
 
 /**
+ * The keys stay the same when the words change. A new key is something
+ * new for Kotako to notice. Keep the order a look takes them in.
+ */
+type Surroundings = Readonly<Record<string, string>>;
+
+/**
  * What stands at each place, as the scene draws it. Each is said as it
  * would follow "There is" or "There are": one thing begins with "a", "an"
  * or "the", and anything else is taken to be more than one. A change to
  * what is drawn there belongs here too.
  */
-const STANDING: Readonly<Record<PlaceId, readonly string[]>> = {
-  clams: [
-    "a patch of pale sand with clams dug in all over it, showing only their lips",
-    "mussels in bunches on the stones round the edge",
-    "a flat rock in the middle, good for cracking a shell on",
-    "a heap of empty shells beside the flat rock",
-    "sea grass along the far edge of the sand",
-    "a pile of stones where the tracks meet",
-    "a shelf of anemones a way off to the south",
-  ],
-  den: [
-    "the mouth of the den, a crevice under a shelf of coral",
-    "a bed of soft weed at the back of the crevice",
-    "a doorstep of stacked shells in front of it, where what visitors send down comes to rest",
-    "a ledge inside, with a few good shells and a blue bottle top kept on it",
-    "a fan worm on the shelf, which shuts when anything goes by",
-    "sea whips standing in a ring round the den",
-    "a round boulder of brain coral beside the track to the Clam Garden",
-  ],
-  dropoff: [
-    "the lip of the reef, and past it nothing but blue going down",
-    "a ledge just under the lip, with an overhang above it",
-    "a long ribbon of weed growing from the lip and streaming out in the current",
-    "a great red sea fan off to the east",
-    "the whole reef laid out behind, as far as the light goes",
-  ],
-  mooring: [
-    "a block of concrete on the sand, grown over with weed, which hums",
-    "a chain going up from the block, out of sight, to the buoy at the top",
-    "a hollow under one corner of the block, big enough to sit in",
-    "a small instrument panel bolted to the side of the block, with a light that blinks",
-    "a cable running from the panel up the chain",
-    "old mooring weights lying about in the sand",
-  ],
-  pass: [
-    "a gap in the reef, with a wall of coral on either side and white sand between",
-    "a worn ledge on the near wall, where the turtle rests on its way through",
-    "a stone arch off to one side",
-    "sea whips along the top of both walls, all bent the same way",
-    "a pile of stones where the two tracks meet",
-    "open water beyond the gap, going dark blue",
-  ],
-  seep: [
-    "a hollow of pale sand where warm water comes up and makes the grains dance",
-    "a ring of smooth stones round the hollow",
-    "a flat slab beside it, good for lying along",
-    "a pile of stones where the tracks meet",
-    "threads of bubbles rising over to the east",
-    "a shelf of anemones over to the west",
-  ],
-  shallows: [
-    "a floor of pale sand with ripples of light moving over it",
-    "a table coral with shade under it",
-    "an old anchor lying in the sand at the west end",
-    "a sunken branch lying on the sand",
-    "coral heads at either end",
-    "the top of the water, close overhead",
-  ],
-  wreck: [
-    "a small wooden boat lying on its side in the sand, open along the deck",
-    "the hold, with a plank across two ribs for a workbench and odds and ends on every ledge",
-    "a heap of rope, bottles and sea glass at the stern",
-    "a length of net hanging from the rail, with things caught in it",
-    "a pile of stones where the tracks meet",
-  ],
+const STANDING: Readonly<Record<PlaceId, Surroundings>> = {
+  clams: {
+    sand: "a patch of pale sand with clams dug in all over it, showing only their lips",
+    mussels: "mussels in bunches on the stones round the edge",
+    rock: "a flat rock in the middle, good for cracking a shell on",
+    shells: "a heap of empty shells beside the flat rock",
+    grass: "sea grass along the far edge of the sand",
+    cairn: "a pile of stones where the tracks meet",
+    anemones: "a shelf of anemones a way off to the south",
+  },
+  den: {
+    mouth: "the mouth of the den, a crevice under a shelf of coral",
+    bed: "a bed of soft weed at the back of the crevice",
+    curtain:
+      "a curtain of weed hanging across the mouth, tied back at the sides",
+    chest: "an old sea chest from the Wreck, for things made at the workbench",
+    rug: "a rug of woven weed on the sand in front of the bed",
+    doorstep:
+      "a doorstep of stacked shells in front of it, where what visitors send down comes to rest",
+    ledge:
+      "a ledge inside, with a few good shells and a blue bottle top kept on it",
+    worm: "a fan worm on the shelf, which shuts when anything goes by",
+    whips: "sea whips standing in a ring round the den",
+    coral: "a round boulder of brain coral beside the track to the Clam Garden",
+  },
+  dropoff: {
+    lip: "the lip of the reef, and past it nothing but blue going down",
+    ledge: "a ledge just under the lip, with an overhang above it",
+    weed: "a long ribbon of weed growing from the lip and streaming out in the current",
+    fan: "a great red sea fan off to the east",
+    reef: "the whole reef laid out behind, as far as the light goes",
+  },
+  mooring: {
+    block: "a block of concrete on the sand, grown over with weed, which hums",
+    chain:
+      "a chain going up from the block, out of sight, to the buoy at the top",
+    hollow: "a hollow under one corner of the block, big enough to sit in",
+    panel:
+      "a small instrument panel bolted to the side of the block, with a light that blinks",
+    cable: "a cable running from the panel up the chain",
+    weights: "old mooring weights lying about in the sand",
+  },
+  pass: {
+    gap: "a gap in the reef, with a wall of coral on either side and white sand between",
+    ledge:
+      "a worn ledge on the near wall, where the turtle rests on its way through",
+    arch: "a stone arch off to one side",
+    whips: "sea whips along the top of both walls, all bent the same way",
+    cairn: "a pile of stones where the two tracks meet",
+    water: "open water beyond the gap, going dark blue",
+  },
+  seep: {
+    hollow:
+      "a hollow of pale sand where warm water comes up and makes the grains dance",
+    stones: "a ring of smooth stones round the hollow",
+    slab: "a flat slab beside it, good for lying along",
+    cairn: "a pile of stones where the tracks meet",
+    bubbles: "threads of bubbles rising over to the east",
+    anemones: "a shelf of anemones over to the west",
+  },
+  shallows: {
+    sand: "a floor of pale sand with ripples of light moving over it",
+    table: "a table coral with shade under it",
+    anchor: "an old anchor lying in the sand at the west end",
+    branch: "a sunken branch lying on the sand",
+    heads: "coral heads at either end",
+    surface: "the top of the water, close overhead",
+  },
+  wreck: {
+    boat: "a small wooden boat lying on its side in the sand, open along the deck",
+    hold: "the hold, with a plank across two ribs for a workbench and odds and ends on every ledge",
+    heap: "a heap of rope, bottles and sea glass at the stern",
+    net: "a length of net hanging from the rail, with things caught in it",
+    cairn: "a pile of stones where the tracks meet",
+  },
 };
 
 /** What stands at each landmark, and what can be seen from it. */
-const STANDING_OUT: Readonly<Record<LandmarkId, readonly string[]>> = {
-  anchor: [
-    "an old anchor lying on its side in the sand, grown over with weed and barnacles",
-    "a coral head where the sand runs out",
-    "the table coral, back along the sand",
-    "a few links of chain, going down into the sand",
-  ],
-  anemones: [
-    "anemones all over a shelf of rock, leaning the same way with the water",
-    "small striped fish keeping in among them",
-    "a bare ring of rock round the biggest one",
-    "a few empty shells lying at the foot of the shelf",
-    "a crab's claw sticking out of one of them",
-    "the pale sand of the Clam Garden, back the way you came",
-  ],
-  arch: [
-    "an arch of rock, with open water on both sides of it",
-    "the gap of the Pass below, and the white sand in it",
-    "soft corals hanging from the underside of the arch",
-    "a pile of stones back where the tracks meet",
-  ],
-  coral: [
-    "a round boulder of brain coral, with grooves wandering all over it",
-    "the track to the Clam Garden going by on the far side of it",
-    "the sea whips of the Den, back the way you came",
-  ],
-  fan: [
-    "a great red sea fan, standing out flat from the lip of the drop",
-    "the long ribbon of weed, a little way along the lip",
-    "the overhang of the ledge, back along the edge",
-    "the blue to the north, going down out of sight",
-  ],
-  pools: [
-    "the top of the reef, dark and wet, with the sea left behind in the hollows of it",
-    "a starfish in one of the pools",
-    "a strand of weed lying flat on the rock where the water left it",
-    "limpets stuck fast to the rock",
-    "the bright air over all of it, and no water to hold you up",
-    "the Shallows, back down over the edge",
-  ],
-  vents: [
-    "cracks in the sand with threads of bubbles coming up out of them",
-    "a crust of yellow on the stones round the cracks",
-    "the bubbles going up in wobbling lines, all the way to the top",
-    "the hollow of the Warm Seep, back the way you came",
-  ],
+const STANDING_OUT: Readonly<Record<LandmarkId, Surroundings>> = {
+  anchor: {
+    anchor:
+      "an old anchor lying on its side in the sand, grown over with weed and barnacles",
+    head: "a coral head where the sand runs out",
+    table: "the table coral, back along the sand",
+    chain: "a few links of chain, going down into the sand",
+  },
+  anemones: {
+    anemones:
+      "anemones all over a shelf of rock, leaning the same way with the water",
+    fish: "small striped fish keeping in among them",
+    ring: "a bare ring of rock round the biggest one",
+    shells: "a few empty shells lying at the foot of the shelf",
+    claw: "a crab's claw sticking out of one of them",
+    garden: "the pale sand of the Clam Garden, back the way you came",
+  },
+  arch: {
+    arch: "an arch of rock, with open water on both sides of it",
+    pass: "the gap of the Pass below, and the white sand in it",
+    corals: "soft corals hanging from the underside of the arch",
+    cairn: "a pile of stones back where the tracks meet",
+  },
+  coral: {
+    coral: "a round boulder of brain coral, with grooves wandering all over it",
+    track: "the track to the Clam Garden going by on the far side of it",
+    whips: "the sea whips of the Den, back the way you came",
+  },
+  fan: {
+    fan: "a great red sea fan, standing out flat from the lip of the drop",
+    weed: "the long ribbon of weed, a little way along the lip",
+    overhang: "the overhang of the ledge, back along the edge",
+    blue: "the blue to the north, going down out of sight",
+  },
+  pools: {
+    rock: "the top of the reef, dark and wet, with the sea left behind in the hollows of it",
+    starfish: "a starfish in one of the pools",
+    weed: "a strand of weed lying flat on the rock where the water left it",
+    limpets: "limpets stuck fast to the rock",
+    air: "the bright air over all of it, and no water to hold you up",
+    shallows: "the Shallows, back down over the edge",
+  },
+  vents: {
+    cracks: "cracks in the sand with threads of bubbles coming up out of them",
+    crust: "a crust of yellow on the stones round the cracks",
+    bubbles: "the bubbles going up in wobbling lines, all the way to the top",
+    seep: "the hollow of the Warm Seep, back the way you came",
+  },
 };
+
+/** Permanent things alone, independent of the sea, the hour and the year. */
+export const standingAt = (where: PlaceId | LandmarkId): Surroundings =>
+  isPlaceId(where) ? STANDING[where] : STANDING_OUT[where];
 
 /** How many of the things that stand at a place a wander round it takes in. */
 const SEEN_ON_A_WANDER = 3;
@@ -265,9 +288,7 @@ const some = <Thing>(
     }
   }
 
-  return chosen
-    .toSorted((first, second) => first - second)
-    .flatMap((index) => things[index] ?? []);
+  return things.filter((_thing, index) => chosen.includes(index));
 };
 
 /** A thing with a comma or a colon of its own in the naming of it. */
@@ -398,6 +419,18 @@ const standingSeen = (standing: readonly string[]): string => {
 /** What a wander says of the things it did not take in. */
 const REST_STANDS = " The rest of what stands here is where it always is.";
 
+/** The same selection for what the mind hears and what becomes familiar. */
+export const takenIn = (
+  place: PlaceId,
+  at: number,
+  seed: number
+): [string, string][] =>
+  some(
+    Object.entries(STANDING[place]),
+    SEEN_ON_A_WANDER,
+    hash32(Math.floor(at / SECOND), seed + WANDER_SALT)
+  );
+
 /**
  * A few of the things that stand at a place, as a wander round it takes
  * them in. It is said as what the wander took in, and not as what is there,
@@ -405,14 +438,11 @@ const REST_STANDS = " The rest of what stands here is where it always is.";
  * gone nowhere: left unsaid, a thing the last wander took in and this one
  * did not is taken to have gone.
  */
-const wanderSeen = (
-  standing: readonly string[],
-  at: number,
-  salted: number
-): string => {
-  const moment = hash32(Math.floor(at / SECOND), salted);
-  const taken = some(standing, SEEN_ON_A_WANDER, moment);
-  const rest = taken.length < standing.length ? REST_STANDS : "";
+const wanderSeen = (place: PlaceId, at: number, seed: number): string => {
+  const taken = takenIn(place, at, seed).map(([, words]) => words);
+
+  const rest =
+    taken.length < Object.keys(STANDING[place]).length ? REST_STANDS : "";
 
   return `The wander took in ${listed(taken)}.${rest}`;
 };
@@ -490,11 +520,7 @@ const yearSeen = (from: Outlook, at: number, seed: number): string | null => {
  */
 export const lookAround = (from: Outlook, at: number, seed: number): string =>
   [
-    standingSeen(
-      from.landmark === undefined
-        ? STANDING[from.placeId]
-        : STANDING_OUT[from.landmark]
-    ),
+    standingSeen(Object.values(standingAt(from.landmark ?? from.placeId))),
     tideSeen(from, at, seed),
     yearSeen(from, at, seed),
     ...skySeen(at, seed),
@@ -509,7 +535,7 @@ export const lookAround = (from: Outlook, at: number, seed: number): string =>
  */
 export const lookAbout = (place: PlaceId, at: number, seed: number): string =>
   [
-    wanderSeen(STANDING[place], at, seed + WANDER_SALT),
+    wanderSeen(place, at, seed),
     tideSeen({ placeId: place }, at, seed),
     yearSeen({ placeId: place }, at, seed),
     ...skySeen(at, seed),

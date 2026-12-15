@@ -83,11 +83,11 @@ It is OAuth 2.0 with PKCE. The app asks to read posts and who wrote them, to wri
 
 ## Signing out
 
-Press **Sign out of X** on the admin page. Kotako's tokens are thrown away and X is told they are done with. The phone goes with them: from its next turn the mind is told nothing of X.
+Press **Sign out of X** on the admin page. Kotako's tokens are thrown away and X is told they are done with. A sign-in or renewal still under way cannot sign Kotako back in. The phone goes with them: from its next turn the mind is told nothing of X.
 
 To be sure of it from X's side too, take the app's access away in the account's own settings at X.
 
-Leaving `X_HANDLE` empty, or taking away either key, turns the whole thing off.
+Leaving `X_HANDLE` empty, or taking away either key, turns the whole thing off. Changing the name stops Kotako using the old account. Sign in again with the new one.
 
 ## What it costs
 
@@ -121,7 +121,7 @@ The first four are in `src/world/posts.ts`, the fifth in `src/world/actions.ts`,
 | --- | --- |
 | A post or an answer | 280 characters, as X counts |
 | Posts of Kotako's own | Twenty-four a day |
-| Between one post and the next | Half an hour |
+| Between one post and the next | An hour to two, a different gap after each post as chance has it |
 | Answers | A hundred a day |
 | What a drawing to go with a post shows | 80 characters |
 | How often X is asked what was written to Kotako | Every half a minute |
@@ -147,7 +147,7 @@ bun run admin look-back 3
 
 That reads what was written to Kotako in the three hours before it was last signed in. Add `--live` for a deployed Kotako, as with [any admin command](/docs/running/admin#from-the-command-line).
 
-- **It is one asking of X, for ten posts at most:** the ten written last in that time. Asking again for the same hours reads the same ten, and costs what reading them costs.
+- **It is one asking of X, for ten posts at most.** It takes the latest posts that fit in the day's allowance. Asking again for the same hours counts again, even for posts Kotako has already seen.
 - **It goes back a week at most**, in whole hours.
 - **It is asked the next time Kotako looks**, without the half a minute's wait, but not while Kotako is paused or the day's share of posts has been read.
 - **What it finds is taken in as anything is.** It is sifted at the door, checked and judged, with four things from one person and ten waiting at once, and what is kept is told to Kotako, who may answer it or not.

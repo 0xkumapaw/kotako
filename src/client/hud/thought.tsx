@@ -17,6 +17,8 @@ interface PuffProps {
   nearest: boolean;
   /** Whether Kotako wrote it out, and did not only think it. */
   written: boolean;
+  /** Whether it was sung, as the whale's calf does, and not written. */
+  sung?: boolean;
 }
 
 /** A thought longer than this is one Kotako sat down to think. */
@@ -48,8 +50,18 @@ const TAIL = {
  * What is only thought is in the page's own letters, and a little fainter.
  */
 const HAND = {
+  sung: "font-bold italic",
   thought: "font-bold opacity-90",
   written: "font-ink text-[1.0625em]",
+};
+
+/** Which of those a puff is in. Something sung was not written, whatever else. */
+const handOf = (written: boolean, sung: boolean): string => {
+  if (sung) {
+    return HAND.sung;
+  }
+
+  return written ? HAND.written : HAND.thought;
 };
 
 /**
@@ -57,13 +69,13 @@ const HAND = {
  * the same ink, the second smaller and lower than the first. The one
  * nearest Kotako lets two small bubbles go, which rise beside it.
  */
-const Puff = ({ text, open, nearest, written }: PuffProps) => {
+const Puff = ({ text, open, nearest, written, sung = false }: PuffProps) => {
   const tail = nearest ? TAIL.pointing : TAIL.joining;
 
   return (
     <div className={tail.gap}>
       <blockquote
-        className={`ink-cloud text-foam w-max ${tail.puff} ${text.length > LONG ? ROOM.long : ROOM.short} ${written ? HAND.written : HAND.thought} origin-bottom px-5 py-3 text-center text-pretty transition-[opacity,scale] duration-300 ease-out data-closed:scale-95 data-closed:opacity-0 motion-reduce:data-closed:scale-100 starting:scale-90 starting:opacity-0 motion-reduce:starting:scale-100`}
+        className={`ink-cloud text-foam w-max ${tail.puff} ${text.length > LONG ? ROOM.long : ROOM.short} ${handOf(written, sung)} origin-bottom px-5 py-3 text-center text-pretty transition-[opacity,scale] duration-300 ease-out data-closed:scale-95 data-closed:opacity-0 motion-reduce:data-closed:scale-100 starting:scale-90 starting:opacity-0 motion-reduce:starting:scale-100`}
         data-closed={open ? undefined : ""}
       >
         <span className="ink-words">{text}</span>
@@ -93,6 +105,11 @@ interface OverheadProps {
   thought: Shown | null;
   /** What Kotako has just written, if anything. */
   said: Shown | null;
+  /**
+   * Whether these are the whale calf's, which cannot write: what it says it
+   * sang, and that is shown in the page's own letters, leaning.
+   */
+  sung?: boolean;
 }
 
 /**
@@ -100,9 +117,10 @@ interface OverheadProps {
  * it what Kotako writes. Kotako cannot speak, so what it says it writes in
  * ink, and both are shown as ink. A thought has no quotation marks round it,
  * as the drops say whose it is. Something written has them, and is in a
- * hand, which is how the two are told apart.
+ * hand, which is how the two are told apart. Over the whale's calf the same
+ * puffs hold what it thinks and what it sang.
  */
-export const Overhead = ({ thought, said }: OverheadProps) => (
+export const Overhead = ({ thought, said, sung = false }: OverheadProps) => (
   <div className="grid justify-items-center">
     {thought === null ? null : (
       <Puff
@@ -118,6 +136,7 @@ export const Overhead = ({ thought, said }: OverheadProps) => (
         key={said.id}
         nearest
         open={said.open}
+        sung={sung}
         text={`“${said.text}”`}
         written
       />

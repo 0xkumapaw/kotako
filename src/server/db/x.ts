@@ -52,7 +52,7 @@ const count = (
   ...values: (string | number)[]
 ) => sql.exec<{ count: number }>(query, ...values).one().count;
 
-/** How many posts X has handed over since a real time, whatever became of them. */
+/** The day's unique posts, for worlds that predate the count of repeat reads. */
 export const mentionsReadSince = (sql: SqlStorage, realAt: number): number =>
   count(
     sql,
@@ -60,7 +60,7 @@ export const mentionsReadSince = (sql: SqlStorage, realAt: number): number =>
     realAt
   );
 
-/** How many things one person has had taken in since a real time. */
+/** Admission keeps the handle, even if a later check drops the words. */
 export const takenInFrom = (
   sql: SqlStorage,
   author: string,
@@ -69,7 +69,7 @@ export const takenInFrom = (
   count(
     sql,
     `SELECT COUNT(*) AS count FROM x_mentions
-     WHERE author = ? AND real_at >= ? AND status != 'dropped'`,
+     WHERE author = ? AND real_at >= ? AND handle IS NOT NULL`,
     author,
     realAt
   );
@@ -103,6 +103,16 @@ export const hush = (sql: SqlStorage, author: string, realAt: number): void => {
     author
   );
 };
+
+/** An opt-out can arrive while a reply waits in the queue or for a token. */
+export const canAnswer = (sql: SqlStorage, mention: string): boolean =>
+  count(
+    sql,
+    `SELECT COUNT(*) AS count FROM x_mentions
+     WHERE id = ? AND status = 'answered' AND author IS NOT NULL
+       AND author NOT IN (SELECT author FROM x_quiet)`,
+    mention
+  ) > 0;
 
 /** Something written to Kotako that is to be looked at. */
 // A type alias, not an interface, so it fits the row type SQLite expects.

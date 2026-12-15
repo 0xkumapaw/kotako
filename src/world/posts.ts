@@ -5,7 +5,8 @@
  * how much of it there may be in a day.
  */
 
-import { MINUTE } from "./clock.ts";
+import { HOUR, SECOND } from "./clock.ts";
+import { hashUnit } from "./random.ts";
 
 /** The most a post may weigh, as X weighs one. */
 export const POST_MAX_WEIGHT = 280;
@@ -19,8 +20,34 @@ export const POSTS_PER_DAY = 24;
  */
 export const REPLIES_PER_DAY = 100;
 
-/** How long Kotako leaves between posts of its own, by the reef's clock. */
-export const POST_REST_MS = 30 * MINUTE;
+/** The least Kotako leaves between posts of its own, by the reef's clock. */
+export const POST_REST_LEAST_MS = HOUR;
+
+/** The most Kotako may have to leave between posts of its own. */
+export const POST_REST_MOST_MS = 2 * HOUR;
+
+/** What the gap after a post is mixed with, so that it is the posts' own. */
+const POST_REST_SALT = 0x70_6f_73_74;
+
+/**
+ * How long Kotako leaves after a post written at a time, by the reef's
+ * clock: somewhere from an hour to two, as chance has it. Chance is taken
+ * from the time of the post, so the gap after it is the same however often
+ * it is asked about.
+ */
+export const postRest = (postedAt: number): number =>
+  POST_REST_LEAST_MS +
+  Math.floor(
+    hashUnit(Math.floor(postedAt / SECOND), POST_REST_SALT) *
+      (POST_REST_MOST_MS - POST_REST_LEAST_MS)
+  );
+
+/**
+ * When Kotako may post again, after a last post written at a time, or at
+ * any time if there has been none.
+ */
+export const postReadyAt = (postedAt: number | null): number =>
+  postedAt === null ? Number.NEGATIVE_INFINITY : postedAt + postRest(postedAt);
 
 /**
  * The characters X counts as one: the Latin, Greek, Cyrillic, Hebrew, Arabic
@@ -60,7 +87,7 @@ const GAPS = /[\s\p{Cc}]+/gu;
  * call anyone who has not written first, so the sign goes and the name
  * stays.
  */
-const CALLING = /[@＠](?=[\p{L}\p{N}_])/gu;
+const CALLING = /(?<![@＠])[@＠]+(?=[\p{L}\p{N}_])/gu;
 
 /**
  * A web address, or anything X would draw as one: it makes a link of any
@@ -69,6 +96,9 @@ const CALLING = /[@＠](?=[\p{L}\p{N}_])/gu;
  * times what one without does, and could send its reader anywhere.
  */
 const ADDRESS = /(?:https?:\/\/|www\.)\S|[\p{L}\p{N}]\.\p{L}{2,}/iu;
+
+/** Whether some words carry a web address, or anything drawn as one. */
+export const hasAddress = (text: string): boolean => ADDRESS.test(text);
 
 /**
  * A tag: a word with a hash or a dollar sign in front of it. X draws one as
@@ -124,7 +154,7 @@ export const tidyPost = (raw: string): Written => {
     return { ok: false, why: "empty" };
   }
 
-  if (ADDRESS.test(text)) {
+  if (hasAddress(text)) {
     return { ok: false, why: "address" };
   }
 
@@ -140,6 +170,24 @@ export const tidyPost = (raw: string): Written => {
     ? { ok: false, why: "long" }
     : { ok: true, text };
 };
+
+/**
+ * The names an answer opens with, each with its sign. That is how an answer
+ * on X is addressed, and X writes who an answer is to above it by itself.
+ * A name that is part of what is said, such as one with an apostrophe after
+ * it, is not one of these.
+ */
+const ADDRESSED =
+  /^[\s\p{Cc}]*(?:[@＠][A-Za-z0-9_]{1,15}(?:[,:!]?[\s\p{Cc}]+|[,:!]?$))+/u;
+
+/**
+ * The words of an answer as they would go out. They are held to what a post
+ * is held to, and before that they lose the names they open with: with only
+ * the sign taken off, the name of the one being answered would be left as
+ * the answer's first word.
+ */
+export const tidyReply = (raw: string): Written =>
+  tidyPost(raw.normalize("NFC").replace(ADDRESSED, ""));
 
 /** A name on X as it is written after the sign: letters, digits, underscores. */
 const HANDLE = /^[A-Za-z0-9_]{1,15}$/u;

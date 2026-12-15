@@ -50,6 +50,24 @@ const likedSideAt = (point: Point): number => {
 const BESIDE_STANDING = 106 * DEGREES;
 const BESIDE_WALKING = 100 * DEGREES;
 
+/** How far round from the way Kotako faces it stands to look over its shoulder. */
+const OVER_THE_SHOULDER = 148 * DEGREES;
+
+/**
+ * The side that is so far round from the way Kotako faces. Of the two there
+ * are, it is the one nearer to the side the place likes.
+ */
+const sideRound = (point: Point, heading: number, beside: number): number => {
+  const liked = likedSideAt(point);
+  const left = heading - beside;
+  const right = heading + beside;
+
+  return Math.abs(turnBetween(liked, left)) <
+    Math.abs(turnBetween(liked, right))
+    ? left
+    : right;
+};
+
 /**
  * Which side of Kotako the camera stands on: side-on and a little behind, so
  * that Kotako shows in profile and what Kotako is looking at shows beyond. Of
@@ -60,17 +78,17 @@ export const sideAt = (
   point: Point,
   heading: number,
   walking: boolean
-): number => {
-  const liked = likedSideAt(point);
-  const beside = walking ? BESIDE_WALKING : BESIDE_STANDING;
-  const left = heading - beside;
-  const right = heading + beside;
+): number =>
+  sideRound(point, heading, walking ? BESIDE_WALKING : BESIDE_STANDING);
 
-  return Math.abs(turnBetween(liked, left)) <
-    Math.abs(turnBetween(liked, right))
-    ? left
-    : right;
-};
+/**
+ * Where the camera stands to look past Kotako at something big a little way
+ * off that Kotako is turned to, which is the whale's calf: over Kotako's
+ * shoulder, so that Kotako is near and what it looks at is beyond it, face
+ * on. Side-on, the two would not both fit in the picture.
+ */
+export const sideOver = (point: Point, heading: number): number =>
+  sideRound(point, heading, OVER_THE_SHOULDER);
 
 /** How near and how far the camera can be from Kotako, in metres. */
 export const NEAREST = 3.2;
@@ -110,6 +128,9 @@ const LONGEST_LEAD = 2.4;
  * looks: a little past half, so that the two of them share the picture.
  */
 const SHARED = 0.55;
+
+/** Half Kotako's length and a little room between it and the edge. */
+const BESIDE_KOTAKO = 1;
 
 /** How far ahead of Kotako the camera looks from so far back, in metres. */
 export const leadFrom = (distance: number): number =>
@@ -196,11 +217,18 @@ export interface Subject {
    * it is something near. The camera looks far enough ahead to take it in.
    */
   ahead?: number;
+  /** The whole picture in pixels, and how much the almanac covers. */
+  picture?: { width: number; height: number; covered: number };
   /**
    * Whether the camera stays where a visitor swung it and does not drift
    * back by itself, which is the whole picture going round unasked.
    */
   kept?: boolean;
+  /**
+   * How many times further back than it otherwise would the camera stands,
+   * for something a good deal bigger than Kotako, which is the whale's calf.
+   */
+  back?: number;
   /**
    * Whether the camera is riding behind a visitor's fish: close in, and
    * quick to come round behind it, whatever a pull in or out asked for.
@@ -208,8 +236,64 @@ export interface Subject {
   riding?: boolean;
 }
 
+/** How far round from the way the calf swims the camera stands to see its face. */
+const FACE_ON = 38 * DEGREES;
+
+/** How many times further back than from Kotako it stands to take the calf in. */
+export const CALF_BACK = 2.1;
+
+/**
+ * How far under the top of the reef the calf has to be, in metres, for the
+ * camera to have gone all the way round to the far side of it.
+ */
+const REEF_TOP = 4;
+
+/**
+ * Where the camera stands to follow the whale's calf: ahead of it and to
+ * one side, looking back, so that its face shows as it comes on. Down off
+ * the reef, out over the sand, it goes round to the far side of the calf
+ * from the reef, so that what is behind the calf is the reef and not the
+ * end of the sea floor. `x`, `y` and `z` are where the calf is, in metres
+ * from the middle of the reef.
+ */
+export const sideFacing = (
+  heading: number,
+  [x, y, z]: readonly [number, number, number] = [0, REEF_TOP, 0]
+): number => {
+  const facing = heading + FACE_ON;
+  const off = smoothstep((REEF_TOP - y) / REEF_TOP);
+
+  return facing + turnBetween(facing, Math.atan2(z, x)) * off;
+};
+
 /** Where the camera stands behind a fish facing so, as `side` wants it. */
 export const sideBehind = (heading: number): number => heading + Math.PI;
+
+/**
+ * Leave room for what Kotako is looking at only where there is room for
+ * Kotako first. The lens is set for the whole picture, even when an open page
+ * leaves only a narrow strip of it showing.
+ */
+const lookAhead = (
+  { heading, ahead, picture }: Subject,
+  distance: number
+): number => {
+  if (heading === undefined) {
+    return 0;
+  }
+
+  const wanted = Math.max(leadFrom(distance), (ahead ?? 0) * SHARED);
+
+  if (!picture || picture.height === 0) {
+    return wanted;
+  }
+
+  const { width, height, covered } = picture;
+  const field = fieldFor(width / height) * DEGREES;
+  const half = distance * Math.tan(field / 2) * ((width - covered) / height);
+
+  return clamp(half - BESIDE_KOTAKO, 0, wanted);
+};
 
 export interface Rig {
   /** A visitor swings the camera: radians round, and radians up. */
@@ -231,15 +315,15 @@ export interface Rig {
   ) => Framing;
 }
 
-export const createRig = (): Rig => {
+export const createRig = (initial = USUAL): Rig => {
   let swung = 0;
   let tipped = 0;
-  let wanted = USUAL;
+  let wanted = initial;
   let idle = HOLD_SECONDS;
   let held = false;
 
   let side: number | null = null;
-  let distance = USUAL;
+  let distance = initial;
   let focus: [number, number, number] | null = null;
 
   // The shortest way round to the south as it last was, and how far the
@@ -261,11 +345,7 @@ export const createRig = (): Rig => {
         (distance - WHOLE_ISLAND_FROM) / (FURTHEST - WHOLE_ISLAND_FROM)
       );
 
-      const lead =
-        subject.heading === undefined
-          ? 0
-          : Math.max(leadFrom(distance), (subject.ahead ?? 0) * SHARED);
-
+      const lead = lookAhead(subject, distance);
       const facing = subject.heading ?? 0;
 
       const aim: [number, number, number] = [
@@ -290,7 +370,11 @@ export const createRig = (): Rig => {
           : side +
             turnBetween(side, subject.side) *
               approach(riding ? RIDING_TURN : 1.1, elapsed);
-      distance = mix(distance, riding ? RIDING : wanted, approach(6, elapsed));
+      distance = mix(
+        distance,
+        riding ? RIDING : Math.min(FURTHEST, wanted * (subject.back ?? 1)),
+        approach(riding || subject.back === undefined ? 6 : 2.2, elapsed)
+      );
 
       // Pulled right back, the camera goes round to the south, so that the
       // island is seen the way a map of it would be drawn.

@@ -144,9 +144,56 @@ const openWithOwn = async (
 const door = (within: HTMLElement): string[] =>
   said(part(within, "Leave something"), ":scope > p");
 
+/** Where a note is said to be, once the reef has taken it. */
+const IN_THE_LETTERBOX =
+  "Your note is on the doorstep at the Den. Kotako looks in when Kotako is next home and awake.";
+
+/** What the page says of where the last thing left from it went. */
+const arrival = (within: HTMLElement): string[] =>
+  said(part(within, "Leave something"), "output");
+
+/** Whether the button that opens the form is on the page. */
+const hasButton = (within: HTMLElement): boolean =>
+  [...within.querySelectorAll("button")].some(
+    (each) => each.textContent === "Leave a gift"
+  );
+
 /** Whether the form to leave something with is on the page. */
 const hasForm = (within: HTMLElement): boolean =>
   within.querySelector("form") !== null;
+
+/** Presses the button that opens the form, on a sheet of its own. */
+const openForm = async (within: HTMLElement): Promise<void> => {
+  await press(button(within, "Leave a gift"));
+};
+
+/** The sheet the form is on, while it is open. */
+const sheet = (within: HTMLElement): HTMLDialogElement => {
+  const found = within.querySelector("dialog");
+
+  if (found === null) {
+    throw new Error("No sheet is open over the page.");
+  }
+
+  return found;
+};
+
+/** The cross in the corner of the sheet. */
+const cross = (within: HTMLElement): HTMLButtonElement => {
+  const found = sheet(within).querySelector<HTMLButtonElement>(
+    'button[aria-label="Close"]'
+  );
+
+  if (found === null) {
+    throw new Error("The sheet has no cross to shut it by.");
+  }
+
+  return found;
+};
+
+/** What something on the page is called, by what it points to for a name. */
+const nameOf = (thing: Element): string | null =>
+  named(thing.getAttribute("aria-labelledby"))?.textContent ?? null;
 
 /** The field of the form that goes by a label. */
 const field = (within: HTMLElement, label: string): HTMLTextAreaElement => {
@@ -186,6 +233,7 @@ const leaveNote = async (): Promise<HTMLElement> => {
 
   const within = await draw(<Gifts />);
   await settle();
+  await openForm(within);
   await type(field(within, "Your note"), "A test note.");
   await press(button(within, "Leave it on the reef"));
   await settle();
@@ -261,32 +309,34 @@ describe("the gifts' page", () => {
 });
 
 describe("where something is left for Kotako", () => {
-  it("has the form for a visitor who may leave something today", async () => {
+  it("has a button to leave a gift with, and no form until it is pressed", async () => {
     const within = await open(OPEN);
 
-    expect(hasForm(within)).toBeTruthy();
+    expect(hasButton(within)).toBeTruthy();
+    expect(button(within, "Leave a gift").type).toBe("button");
+    expect(hasForm(within)).toBeFalsy();
     expect(door(within)).toStrictEqual([]);
-    expect(button(within, "Leave it on the reef").type).toBe("submit");
+    expect(arrival(within)).toStrictEqual([""]);
   });
 
-  it("says Kotako is not taking gifts when they are closed, and has no form", async () => {
+  it("says Kotako is not taking gifts when they are closed, and has no button", async () => {
     const within = await open({ ...OPEN, open: false, siteKey: null });
 
     expect(door(within)).toStrictEqual([REFUSALS.closed]);
-    expect(hasForm(within)).toBeFalsy();
+    expect(hasButton(within)).toBeFalsy();
   });
 
   it("says the same when there is no way to check that a visitor is a person", async () => {
     const within = await open({ ...OPEN, siteKey: null });
 
     expect(door(within)).toStrictEqual([REFUSALS.closed]);
-    expect(hasForm(within)).toBeFalsy();
+    expect(hasButton(within)).toBeFalsy();
   });
 
-  it("holds the form back until it is known whether the visitor may leave anything", async () => {
+  it("holds the button back until it is known whether the visitor may leave anything", async () => {
     const within = await openWithOwn(never);
 
-    expect(hasForm(within)).toBeFalsy();
+    expect(hasButton(within)).toBeFalsy();
     expect(door(within)).toStrictEqual([]);
   });
 
@@ -294,15 +344,56 @@ describe("where something is left for Kotako", () => {
     const within = await open(OPEN, { gifts: [WAITING], left: 0 });
 
     expect(door(within)).toStrictEqual([REFUSALS.limit]);
-    expect(said(part(within, "Leave something"), "output")).toStrictEqual([]);
-    expect(hasForm(within)).toBeFalsy();
+    expect(arrival(within)).toStrictEqual([""]);
+    expect(hasButton(within)).toBeFalsy();
   });
 
-  it("has the form all the same when the visitor's own gifts cannot be reached", async () => {
+  it("has the button all the same when the visitor's own gifts cannot be reached", async () => {
     const within = await openWithOwn(() => refusing(500));
 
-    expect(hasForm(within)).toBeTruthy();
+    expect(hasButton(within)).toBeTruthy();
     expect(door(within)).toStrictEqual([]);
+  });
+});
+
+describe("the sheet the form to leave something is on", () => {
+  it("opens over the page when the button is pressed, which says it opens one", async () => {
+    const within = await open(OPEN);
+    const opens = button(within, "Leave a gift").getAttribute("aria-haspopup");
+    await openForm(within);
+
+    expect(opens).toBe("dialog");
+    expect(sheet(within).open).toBeTruthy();
+    expect(nameOf(sheet(within))).toBe("Leave a gift");
+  });
+
+  it("has the form on it, ready to be sent once a note is written", async () => {
+    const within = await open(OPEN);
+    await openForm(within);
+
+    expect(sheet(within).querySelector("form")).not.toBeNull();
+    expect(button(sheet(within), "Leave it on the reef").type).toBe("submit");
+  });
+
+  it("is put away by its cross, with nothing left and the button still there", async () => {
+    const within = await open(OPEN);
+    await openForm(within);
+    await press(cross(within));
+
+    expect(hasForm(within)).toBeFalsy();
+    expect(hasButton(within)).toBeTruthy();
+    expect(arrival(within)).toStrictEqual([""]);
+    expect(asked.map(({ method }) => method)).not.toContain("POST");
+  });
+
+  it("is opened afresh each time, with nothing of what was written before", async () => {
+    const within = await open(OPEN);
+    await openForm(within);
+    await type(field(within, "Your note"), "A test note.");
+    await press(cross(within));
+    await openForm(within);
+
+    expect(field(within, "Your note").value).toBe("");
   });
 });
 
@@ -399,7 +490,9 @@ describe("a shell sent back for a kept gift", () => {
 
   it("is offered on the form where the reef sends them, and not where it does not", async () => {
     const without = await open(OPEN);
+    await openForm(without);
     const offered = await open({ ...OPEN, shell: 0.005 });
+    await openForm(offered);
 
     expect(without.querySelector('input[name="wallet"]')).toBeNull();
     expect(offered.querySelector('input[name="wallet"]')).not.toBeNull();
@@ -485,14 +578,21 @@ describe("leaving a note for Kotako", () => {
     ]);
   });
 
-  it("goes on saying where the note is, once the form has given way to the day's limit", async () => {
+  it("puts the sheet away, and says where the note is above the word of the day's limit", async () => {
     const within = await leaveNote();
 
     expect(hasForm(within)).toBeFalsy();
-    expect(said(part(within, "Leave something"), "output")).toStrictEqual([
-      "Your note is on the doorstep at the Den. Kotako looks in when Kotako is next home and awake.",
-    ]);
+    expect(hasButton(within)).toBeFalsy();
+    expect(arrival(within)).toStrictEqual([IN_THE_LETTERBOX]);
     expect(door(within)).toStrictEqual([REFUSALS.limit]);
+  });
+
+  it("takes whoever left the note to the word of where it is", async () => {
+    const within = await leaveNote();
+    const [told] = part(within, "Leave something").querySelectorAll("output");
+
+    expect(document.activeElement).toBe(told ?? null);
+    expect(told?.tabIndex).toBe(-1);
   });
 
   it("keeps the page as it was when the reef cannot be asked afresh", async () => {
@@ -516,6 +616,7 @@ describe("leaving a note for Kotako", () => {
 
     const within = await draw(<Gifts />);
     await settle();
+    await openForm(within);
     await type(field(within, "Your note"), "A test note.");
     await press(button(within, "Leave it on the reef"));
     await settle();
@@ -524,9 +625,9 @@ describe("leaving a note for Kotako", () => {
       "/api/gifts/mine?left=1",
       "/api/gifts?left=1",
     ]);
-    expect(said(within, "form output")).toStrictEqual([
-      "Your note is on the doorstep at the Den. Kotako looks in when Kotako is next home and awake.",
-    ]);
+    expect(hasForm(within)).toBeFalsy();
+    expect(hasButton(within)).toBeTruthy();
+    expect(arrival(within)).toStrictEqual([IN_THE_LETTERBOX]);
     expect(said(part(within, "What Kotako has kept"), "p")[0]).toBe(
       "The doorstep is empty just now."
     );

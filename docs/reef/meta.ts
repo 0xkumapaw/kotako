@@ -10,6 +10,7 @@ export default defineMeta({
     "moon-and-tide",
     "the-year",
     "neighbours",
+    "the-calf",
   ],
   title: "The reef",
 });

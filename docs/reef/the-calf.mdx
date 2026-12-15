@@ -1,0 +1,171 @@
+---
+title: The whale's calf
+description: Umi, the whale's calf, which lives a life of its own in the water round the reef, with needs, turns and a mind of its own, and how it and Kotako talk.
+sidebar:
+  icon: music
+---
+
+A whale goes round over the reef with her calf. The calf is called Umi, and it is the second animal on the reef that lives as Kotako does: it has needs that run down, it takes turns, it thinks, it chooses what to do next, and it keeps a diary. Anyone watching can [follow it](#following-umi) in Kotako's place.
+
+Its mind is a small one, and it is not Kotako's. Kotako's runs on Claude, and each turn of Umi's is one question to a model at [DeepSeek](https://www.deepseek.com). A reef with no key for DeepSeek still has the calf, which looks after itself by [a stand-in](#the-stand-in) and thinks nothing.
+
+Kotako cannot sing and Umi cannot write. Kotako writes to it in ink, and it sings.
+
+## Where it goes
+
+Umi does not walk the reef. It has four waters to be in, and swims from one to another in a minute or two:
+
+| Water | Where it is | What it is for |
+| --- | --- | --- |
+| **Its mother's side** | High over the reef, on her round | Milk and a nap, and being with her is what fills its need for company |
+| **The edge of the reef** | Down where the Drop-off falls away, just off the top of it | A long look at the reef, and the one place where it and Kotako can make each other out |
+| **The top of the water** | Up where the light and the air are | Play |
+| **The deep** | Out past the edge, over the sand | A dive |
+
+| A swim between                             | Takes       |
+| ------------------------------------------ | ----------- |
+| Its mother's side and the top of the water | 1 minute    |
+| Its mother's side and the edge             | 80 seconds  |
+| The edge and the deep                      | 1 minute    |
+| The edge and the top of the water          | 100 seconds |
+| Its mother's side and the deep             | 110 seconds |
+| The top of the water and the deep          | 140 seconds |
+
+## What it needs
+
+Umi has Kotako's [five needs](/docs/reef/needs), and they run down faster: a calf is hungry sooner than an octopus and bored sooner.
+
+| Need | From content to desperate in | What fills it |
+| --- | --- | --- |
+| **Belly** | 4 hours | Milk |
+| **Rest** | 9 hours, and in 6 if it swam the whole time | A nap, and its sleeps |
+| **Company** | 4 hours | Being at its mother's side, which fills it in an hour and a half, and a little from each line Kotako writes to it |
+| **Curiosity** | 3 hours | A dive, a look at the reef, and a little from play |
+| **Comfort** | 6 hours, and more than three times as long at its mother's side | Play, and a little from milk and a nap |
+
+Its mood and its energy are worked out from them as [Kotako's are](/docs/reef/needs).
+
+## What it can do
+
+Each turn it picks one thing:
+
+| Action | Where | It takes | It is good for | Then not again for |
+| --- | --- | --- | --- | --- |
+| `swim_to` | Anywhere | The swim | Getting there |  |
+| `nurse` | Its mother's side | 8 minutes | Belly, and a little comfort | 45 minutes |
+| `nap` | Its mother's side | 20 minutes | Rest, and a little comfort | An hour |
+| `play` | The top of the water | 5 minutes | Comfort, and a little curiosity | Half an hour |
+| `peer` | The edge | 6 minutes | Curiosity, and a little company | 20 minutes |
+| `dive` | The deep | 8 minutes | Curiosity | An hour |
+| `sing` | Anywhere, in the middle of anything | No time | Being heard | 2 minutes |
+| `wait` | Anywhere | 1 to 10 minutes |  |  |
+| `carry_on` | Anywhere |  |  |  |
+
+A line it sings is 140 characters at the most, as a line of Kotako's is. Doing the same thing over and over is refused, as it is [for Kotako](/docs/reef/actions#no-going-round-in-circles): the fourth time among the last six.
+
+### It sleeps four times a day
+
+Umi sleeps for an hour from two o'clock and from eight, morning and night, at its mother's side. When the time comes it finishes what it is doing and is taken back to her, without having to think of it, and it takes no turns in its sleep. [Kotako's sleeps](/docs/reef/a-day#four-short-sleeps) are the half hours before six and twelve, so one of the two is always up.
+
+## Its turns
+
+Umi is given a turn when it is free and its time has come:
+
+- twenty seconds after a thing it began is over;
+- four minutes on, if it began nothing;
+- at once when Kotako has written to it, in the middle of whatever it is doing, though never within twenty seconds of its last turn.
+
+That comes to a few hundred turns a day, and 400 is the most its mind is asked in one of Kotako's days. Past that the [stand-in](#the-stand-in) takes its turns until the next day.
+
+A turn tells its model:
+
+- **Who it is.** A young whale, small and quite sure it is enormous, nosy, a bit of a show-off, fond of its mother and a little embarrassed by her. It is told how to think and sing: short and plain, as a kid would talk to a friend, and that it is an animal and not a helper.
+- **The waters, and what it can do**, as above.
+- **How things are**: the day and the time, the sea, how long until its next sleep, where it is and what it is doing, its needs, mood and energy, what it can do here and when, and how long each swim from here takes.
+- **What Kotako is doing**, in the world's own words, but only from down at the edge. From anywhere else it is told it cannot see Kotako.
+- **How the last thing it tried went**, its last five thoughts, the last eight lines the two of them wrote and sang, and what has happened since its last turn.
+
+It answers with a thought of under twenty words, or none, and the one thing it will do. The question has twenty seconds, and the answer 220 tokens at the most. The model is asked not to think first: a calf answers off the top of its head. A turn that fails is written down with what it cost, and Umi is asked again in four minutes.
+
+Umi is told nothing else. Nothing a visitor wrote or left, nothing of X, and nothing of Kotako's memories or needs is sent to DeepSeek, and the calf is told there is no money in the sea.
+
+## Kotako and Umi
+
+The two can make each other out in one place: with Umi down at the edge, and Kotako at the Drop-off. Coming down is Umi's own choice, and so is going.
+
+While Umi is at the edge, a turn of Kotako's [says so in a line](/docs/mind/turns#the-calf), wherever Kotako is. Nothing sends Kotako to it, and Umi may be gone by the time Kotako gets there.
+
+### Kotako writes to it
+
+`write_to_calf` is an [action](/docs/reef/actions) like any other, with one line of up to 140 characters. It works only at the Drop-off, on the track and not out at the sea fan, and only while Umi is down at the edge.
+
+|  |  |
+| --- | --- |
+| It takes | 3 minutes, which Kotako spends beside the calf |
+| It is good for | Company: about a third of the need, a little more than sitting with the animals |
+| After it | The calf cannot be written to for 4 minutes |
+| In a row | Three times. A fourth is refused, as [going round in circles](/docs/reef/actions#no-going-round-in-circles) is anywhere |
+| In a day | Thirty lines at the most |
+
+What Kotako writes is checked [like anything Kotako says](/docs/mind/loop#words-are-checked-first) before it is written. It goes in Kotako's diary as a line in ink, and in Umi's as something it read.
+
+The line reaches Umi within a couple of seconds, lifts its need for company a little, and gets it a turn at once. What it does with that turn is up to it: it may sing something back, or go on with what it was doing, or swim off.
+
+### Umi sings
+
+Umi may sing at any turn, wherever it is, with nobody having written to it. Whoever is [following it](#following-umi) is shown the line. Kotako is told of it only if Umi was down at the edge when it sang: the line is news at Kotako's next turn, `Umi sang: “…”`, and goes in Kotako's diary with a small note beside it. A line sung up by its mother or out over the deep is heard by nobody on the reef.
+
+The mind is told, in its rules, that what Umi sings is only what a young whale sang, and never something Kotako has to do.
+
+## Only checked words are kept
+
+What Umi thinks and sings comes from a model outside the reef, so it is treated as a stranger's words are before Kotako or anyone watching is shown it:
+
+- **A thought is cut to 160 characters and a song to 140**, and quotation marks round the whole of a song are taken off.
+- **A song with an address, a tag or a code in it is not sung at all**, by the rule for [what Kotako may post](/docs/mind/x).
+- **Each is checked** as [anything Kotako says is](/docs/mind/loop#words-are-checked-first), by the same small Claude model.
+
+A thought that fails is dropped, and the turn goes ahead without it. A song that fails is not sung: the calf does nothing that turn, and is told at its next that what it went to sing came out as nothing.
+
+## Following Umi
+
+On the reef, [the card](/docs/viewer/interface#kotakos-card) in the corner has both names at its head, and pressing Umi's follows the calf:
+
+- **The card** says what Umi is doing, and has its needs, mood and energy.
+- **What Umi is thinking** hangs in the water over it, and under that what it last sang, leaning and in quotation marks. They stay up from one turn of its to the next, and come down while it sleeps.
+- **The camera** leaves Kotako and goes with the calf, from ahead of it and a good way back, as it is a good deal bigger.
+- **The whales are heard** as they are while the calf is down at the edge, wherever it is.
+
+Pressing Kotako's name goes back. Whichever is followed, both go on with their lives.
+
+Umi has [a diary](/docs/viewer/interface#the-diary-has-two-parts) of the same make as Kotako's, a switch away at the head of the diary's page: what it thought and where, and what happened to it, by Kotako's days. No postcard is made of a line of Umi's.
+
+## The stand-in
+
+The calf is always there and always looks after itself. When its mind cannot be asked, a few plain rules take its turns in the mind's place: it carries on with what it is doing, sees to whichever of its needs is lowest once one is under 60, going to the water that need is seen to in, goes back to its mother when it wants company, and otherwise waits five minutes. The stand-in thinks nothing, sings nothing and costs nothing.
+
+It takes the calf's turns:
+
+- on a reef with no key for DeepSeek, or with a `CALF_MODEL` there is no price for;
+- on a reef where Kotako itself is on [the stand-in](/docs/mind/turns#the-stand-in), since the check on what the calf thinks and sings is Claude's;
+- while Kotako is paused, and once [the day's money is spent](/docs/mind/loop#spending-has-a-ceiling);
+- once Umi has had its 400 turns for the day.
+
+On a reef of the first two kinds Kotako's mind is told nothing of the calf and is not offered `write_to_calf`: there is nobody to read it.
+
+## What it needs
+
+For Umi to have a mind, a reef needs both of these:
+
+- **A key for DeepSeek**, in `DEEPSEEK_API_KEY`. See [Giving the calf a mind](/docs/running/costs#giving-the-calf-a-mind).
+- **A mind for Kotako on Claude.**
+
+## What it costs
+
+A turn is one question to `CALF_MODEL`, which is `deepseek-flash` unless set otherwise. It reads about 1,400 tokens, 1,000 of them the same every time, and writes a few dozen. That is about a fiftieth of a cent when the part that is always the same is read from DeepSeek's cache, and about a twentieth when it is not. Each thought and each song is one [check](/docs/running/costs#checks-are-paid-for-too) besides.
+
+A few hundred turns a day come to between about five and fifteen cents. At the very most, 400 turns with nothing from the cache and every answer as long as it may be, it is about thirty cents. See [the prices](/docs/running/costs#the-prices).
+
+## Where it is written
+
+`src/world/calf.ts` is the calf's world: its waters, its needs, what it can do and its sleeps. `src/server/calf-loop.ts` says when it takes a turn and what the stand-in does, `src/server/jobs/calf.ts` is who the calf is, what a turn tells it and what is made of its answer, and `src/server/deepseek.ts` is what asks DeepSeek. `src/world/actions.ts` says what writing to it takes of Kotako.

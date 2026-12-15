@@ -1,5 +1,5 @@
 /**
- * Finishes a build of the site, which `blume build` leaves three things
+ * Finishes a build of the site, which `blume build` leaves four things
  * short of a Worker that can be run and deployed. Run by `bun run build`.
  *
  * The Worker's entry. Blume ends a build by writing a small Worker of its
@@ -18,6 +18,14 @@
  * (dist/server/kotako-worker.mjs), and the built config is pointed at it. It
  * is Blume's Worker with everything this project's Worker answers that
  * Blume's does not, and the class.
+ *
+ * The world's one address among the site's files. Cloudflare asks the
+ * Worker first only for the paths the built config lists, and Blume leaves
+ * everything under /.well-known off that list, for the documents it writes
+ * there. Kotako's key for the post office is answered there too, by the
+ * world, which would never have been asked for it. So the list is put right
+ * here, and a build fails if the key is still kept from the Worker after.
+ * `scripts/build/well-known.ts` says the rest.
  *
  * What goes with every page. The site's pages are plain files, which
  * Cloudflare serves with the headers a file in the built site lists
@@ -40,7 +48,11 @@
  * config, or Wrangler would not hand it over: a deploy from this machine
  * then asks that the deployed Kotako has that secret too.
  */
-import { copyFile, readFile, writeFile } from "node:fs/promises";
+import { copyFile, readdir, readFile, writeFile } from "node:fs/promises";
+
+import { WELL_KNOWN } from "../src/server/post/roster.ts";
+import type { Left } from "./build/well-known.ts";
+import { openWellKnown, reachesWorker } from "./build/well-known.ts";
 
 const BUILT = "dist/server";
 const CONFIG = `${BUILT}/wrangler.json`;
@@ -48,6 +60,7 @@ const WRAPPER = "blume-worker.mjs";
 const ENTRY = "kotako-worker.mjs";
 const CLASS = "CreatureAgent";
 const HEADERS = "dist/client/_headers";
+const WELL_KNOWN_FILES = "dist/client/.well-known";
 
 /**
  * What goes with every page of the site, as Cloudflare reads it.
@@ -118,6 +131,66 @@ const exportWorld = async (): Promise<string> => {
   return `Wrote ${BUILT}/${ENTRY} as the built Worker's entry: ${WRAPPER}, with the cron and ${CLASS}.`;
 };
 
+/** As much of the built config as says which paths are the Worker's. */
+interface Built {
+  assets?: { run_worker_first?: boolean | string[] };
+}
+
+/** What a build left under /.well-known: nothing, if it left no such folder. */
+const leftWellKnown = async (): Promise<Left[]> => {
+  try {
+    const things = await readdir(WELL_KNOWN_FILES, { withFileTypes: true });
+
+    return things.map((thing) => ({
+      folder: thing.isDirectory(),
+      name: thing.name,
+    }));
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return [];
+    }
+
+    throw error;
+  }
+};
+
+/**
+ * Runs after the entry is written, and reads the config afresh: the entry is
+ * written into a copy of the config that was read before any of this began.
+ */
+const handOverKey = async (): Promise<string> => {
+  const built: Built = JSON.parse(await readFile(CONFIG, "utf-8"));
+  const rules = built.assets?.run_worker_first;
+
+  if (!Array.isArray(rules)) {
+    // No list: Cloudflare asks the Worker for whatever no file answers.
+    return `${CONFIG} lists no paths for the Worker, so ${WELL_KNOWN} is asked of it like any other.`;
+  }
+
+  const opened = openWellKnown(rules, await leftWellKnown());
+
+  if (!reachesWorker(opened, WELL_KNOWN)) {
+    throw new Error(
+      `${CONFIG} keeps ${WELL_KNOWN} from the Worker, so Kotako's key for the post office would be a 404. Read its assets.run_worker_first, and bring scripts/build/well-known.ts up to date.`
+    );
+  }
+
+  if (opened.join("\n") === rules.join("\n")) {
+    return `${CONFIG} hands ${WELL_KNOWN} to the Worker already.`;
+  }
+
+  await writeFile(
+    CONFIG,
+    JSON.stringify({
+      ...built,
+      assets: { ...built.assets, run_worker_first: opened },
+    }),
+    "utf-8"
+  );
+
+  return `Handed ${WELL_KNOWN} to the Worker in ${CONFIG}, and left the files beside it to Cloudflare.`;
+};
+
 const guardPages = async (): Promise<string> => {
   const rules = await readFile(HEADERS, "utf-8");
 
@@ -144,6 +217,8 @@ const MAY_BE_LEFT_OUT = [
   "X_CLIENT_ID",
   "X_CLIENT_SECRET",
   "SHELL_WALLET_SECRET_KEY",
+  "DEEPSEEK_API_KEY",
+  "MAIL_KEY",
 ];
 
 /** The names set in a file of settings, one to a line. */
@@ -193,5 +268,5 @@ const carrySettings = async (): Promise<string> => {
 };
 
 process.stdout.write(
-  `${await exportWorld()}\n${await guardPages()}\n${await carrySettings()}\n`
+  `${await exportWorld()}\n${await handOverKey()}\n${await guardPages()}\n${await carrySettings()}\n`
 );

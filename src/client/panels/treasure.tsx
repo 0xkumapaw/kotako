@@ -4,6 +4,7 @@ import { describeSol, shellAddress } from "../gifts/words.ts";
 import { usePage } from "../live/use-page.ts";
 import { Note } from "../shell.tsx";
 import { Count, Heading, Intro, Rule, SMALL } from "./page.tsx";
+import type { PageProps } from "./page.tsx";
 
 /** Where anyone can look an address up for themselves. */
 const EXPLORER = "https://solscan.io";
@@ -201,10 +202,7 @@ const Ledger = () => {
   );
 };
 
-export interface TreasureProps {
-  /** What the reef has read of its coin, or null if it has none. */
-  coin: CoinOnReef | null;
-}
+export type TreasureProps = Pick<PageProps, "coin">;
 
 /**
  * The page on Kotako's coin: its address, what the treasury holds, who

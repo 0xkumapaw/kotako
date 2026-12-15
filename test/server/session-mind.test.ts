@@ -60,6 +60,7 @@ interface TurnOptions {
   news?: WorldEvent[];
   /** What there is to do on X, for a Kotako with a name there. */
   x?: Observation["x"];
+  mail?: Observation["mail"];
   heartbeat?: number;
   signal?: AbortSignal;
   result?: ActionResult;
@@ -133,6 +134,7 @@ const setUp = (
         lasting: options.lasting ?? [],
         wonders: options.wonders ?? [],
         x: options.x ?? null,
+        mail: options.mail ?? null,
       },
       (call) => {
         calls.push(call);
@@ -166,6 +168,7 @@ const setUp = (
     calls,
     fixed,
     lines,
+    mind,
     remembered: () => state,
     signIn,
     turn,
@@ -594,6 +597,24 @@ describe("starting a new session", () => {
     expect(api.messages[1]).toContain("Not yet answered there (reply): @sam");
   });
 
+  it("reminds a new session of the letters Kotako has read and not answered", async () => {
+    const mail = {
+      creatures: ["Moss"],
+      lettersLeft: 10,
+      unanswered: [{ from: "Moss", text: "Is the sea cold where you are?" }],
+    };
+
+    const { api, turn } = setUp();
+    await turn({ mail });
+    await turn({ mail });
+
+    expect(api.messages[0]).toContain(
+      "Letters you have read, and not answered:\n- Moss wrote: “Is the sea cold where you are?”"
+    );
+    expect(api.messages[1]).not.toContain("sea cold");
+    expect(api.messages[1]).toContain("Read and not yet answered: Moss.");
+  });
+
   it("reminds a new session of what Kotako remembers best", async () => {
     const { api, turn } = setUp();
     await turn({ known: ["The ferry is often late."] });
@@ -744,6 +765,112 @@ describe("a turn that fails", () => {
     // The session was still at work, so it is stopped before it is removed.
     expect(api.interrupted).toStrictEqual(["session_1"]);
     expect(api.deleted).toStrictEqual(["session_1"]);
+  });
+});
+
+/** A pretend Kotako whose answers are written and kept, but never sent. */
+const unsent = (asked: Asked): Answer => ({
+  ...toThePatch(asked),
+  unsent: true,
+});
+
+/** A pretend Kotako whose first answer comes to nothing, and then does not. */
+const blankFirst = (asked: Asked): Answer =>
+  asked.turn === 0 ? { text: "" } : toThePatch(asked);
+
+describe("a turn that ends with no answer", () => {
+  it("takes the answer from what its session kept, if it is there", async () => {
+    const { api, calls, lines, turn } = setUp({ respond: unsent });
+    const done = await turn();
+
+    expect(calls).toHaveLength(1);
+    expect(done.thought).not.toBeNull();
+    expect(api.messages).toHaveLength(1);
+    expect(lines).toStrictEqual([
+      "Turn 1's answer was not on the stream, and was read back from its session.",
+    ]);
+  });
+
+  it("is asked once more, in the same session, and owes for both askings", async () => {
+    const { api, calls, lines, turn } = setUp({ respond: blankFirst });
+    const done = await turn();
+
+    expect(calls).toHaveLength(1);
+    expect(api.created.size).toBe(1);
+    expect(api.messages).toHaveLength(2);
+    expect(api.messages[1]).toBe(api.messages[0]);
+    expect(done.spend?.usage.output).toBe(80);
+    expect(lines).toStrictEqual([
+      "Turn 1 ended with no answer, having produced 1 span.model_request_start, 1 span.model_request_end, and was asked again.",
+    ]);
+  });
+
+  it("fails if the second asking has no answer either, and says what each produced", async () => {
+    const { api, turn } = setUp({ respond: () => ({ text: "" }) });
+    const failure = await failureOf(turn());
+
+    expect(api.messages).toHaveLength(2);
+    expect(failure.message).toBe(
+      "The turn ended with no answer. It produced: 1 span.model_request_start, 1 span.model_request_end. That was the second time of asking. The first ended with no answer, and produced: 1 span.model_request_start, 1 span.model_request_end."
+    );
+    expect(failure.spend?.usage.output).toBe(80);
+  });
+});
+
+describe("what a turn is waiting for", () => {
+  it("is the answer, once the session has set to work", async () => {
+    const { mind, turn } = setUp({ respond: hangsSecond });
+    await turn();
+    await failureOf(turn({ signal: AbortSignal.timeout(20) }));
+
+    expect(mind.waitingOn?.()).toBe("the answer");
+  });
+
+  it("is a new session, while one is being opened", async () => {
+    const { api, mind, turn } = setUp();
+    api.fail("sessions.create", noRoute());
+    const failure = await failureOf(turn());
+
+    expect(failure.message).toContain("No route.");
+    expect(mind.waitingOn?.()).toBe("a new session to open");
+  });
+
+  it("says when it is the second time of asking", async () => {
+    const { mind, turn } = setUp({
+      respond: (asked) =>
+        asked.turn === 0 ? { text: "" } : { hangs: true, text: "" },
+    });
+
+    await failureOf(turn({ signal: AbortSignal.timeout(20) }));
+
+    expect(mind.waitingOn?.()).toBe("the answer, asked a second time");
+  });
+
+  it("is its move, once the answer is in", async () => {
+    const { mind, turn } = setUp();
+    let seen: string | undefined = "";
+    await turn({
+      onAct: () => {
+        seen = mind.waitingOn?.();
+      },
+    });
+
+    expect(seen).toBe("its move to be made");
+  });
+});
+
+describe("a session that is being left", () => {
+  it("is cleared away beside the turn, which does not wait for it", async () => {
+    const { api, mind, turn } = setUp();
+    await turn();
+    api.fail("sessions.delete", noRoute());
+    const failure = await failureOf(turn({ signal: AbortSignal.abort() }));
+    const done = await turn();
+    await mind.whenTidied();
+
+    expect(failure.message).toBe("Timed out.");
+    expect(done.thought).not.toBeNull();
+    expect(api.created.size).toBe(2);
   });
 });
 

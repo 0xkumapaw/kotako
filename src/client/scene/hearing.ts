@@ -46,6 +46,11 @@ export interface Heard extends Ear {
   writing: boolean;
   /** Whether Kotako is at the panel on the buoy, looking something up. */
   browsing: boolean;
+  /**
+   * How far the whale's calf has come down to the Drop-off, from 0 to 1.
+   * Left out, it is up at its mother's side.
+   */
+  calf?: number;
 }
 
 /** How far a point is from the nearest stretch of the reef's edge, in metres. */
@@ -154,6 +159,9 @@ const songAt = (hour: number): number => {
   return up * (0.25 + 0.75 * chorus);
 };
 
+/** How much a calf that is down at the reef sings, at any hour it comes. */
+const CALF_SONG = 0.7;
+
 /** The deep is heard this much from anywhere on the reef: it is all round. */
 const DEEP_EVERYWHERE = 0.45;
 
@@ -189,6 +197,7 @@ export const mixFor = ({
   at,
   back,
   browsing,
+  calf = 0,
   eating,
   hour,
   listening,
@@ -223,6 +232,8 @@ export const mixFor = ({
     shrimp: night * hushed * (1 - 0.75 * far),
     surge: surging ? 1 : 0,
     // They are a long way off, so they are heard as well from far back.
-    whales: songAt(hour) * hushed * (0.6 + 0.4 * far),
+    // The calf sings too while it is down, whatever the hour.
+    whales:
+      Math.max(songAt(hour), calf * CALF_SONG) * hushed * (0.6 + 0.4 * far),
   };
 };

@@ -1,10 +1,14 @@
 import { BufferAttribute, BufferGeometry, Mesh } from "three";
 import type { Material } from "three";
 
+import type { Calf, CalfKind, WaterId } from "../../world/calf.ts";
+import { advanceCalf, calfWhereAt } from "../../world/calf.ts";
 import { face } from "./fish.ts";
+import { toGround } from "./island.ts";
 import { add, blob, createForm, facingOut, loft, triangle } from "./kit.ts";
 import type { Form, Vec } from "./kit.ts";
-import { TAU, clamp, mix } from "./maths.ts";
+import { CALF_AT, CALF_SPOT } from "./layout.ts";
+import { TAU, clamp, mix, smoothstep } from "./maths.ts";
 import type { Rgb } from "./palette.ts";
 import {
   CATCHLIGHT,
@@ -26,6 +30,11 @@ import {
  * minutes and over each end in turn, and the water it is seen through hides
  * it when it is far off, as it does everything. A round is a whole number
  * of them to the day, so that it is where it was at the same hour tomorrow.
+ *
+ * The calf has a life of its own (`src/world/calf.ts`), and is drawn where
+ * that has it: at her side, down at the edge of the Drop-off turned to where
+ * Kotako sits, up at the top of the water, or out over the deep, and on its
+ * way between them.
  *
  * Both of them are one mesh, and every corner of it is moved each frame, as
  * the fish are: that is how the tail beats and the flippers row.
@@ -113,16 +122,8 @@ const headingAt = (seconds: number): number => {
 const turned = (from: number, to: number): number =>
   Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-/**
- * Where one of the two is, and how it is turned. `round` is how far into its
- * round the whale is, in seconds, and `seconds` the time its tail beats to
- * and its calf wanders by, which is the same unless it is given.
- */
-export const whaleAt = (
-  who: WhaleName,
-  round: number,
-  seconds = round
-): Whale => {
+/** One of the two on the round: the whale, or the calf at her side. */
+const besideAt = (who: WhaleName, round: number, seconds: number): Whale => {
   const calf = who === "calf";
   const when = calf ? round - CALF_BEHIND : round;
   const [x, y, z] = roundAt(when);
@@ -149,6 +150,240 @@ export const whaleAt = (
     pitch: Math.atan2(aheadY - y, Math.hypot(aheadX - x, aheadZ - z)),
     roll: clamp(turning * LEAN, -MOST_LEAN, MOST_LEAN),
     stroke: seconds * BEAT[who],
+  };
+};
+
+/**
+ * Where the calf hangs about when it is down at the Drop-off: over the
+ * slope beside the top of the reef, a little above where Kotako writes to
+ * it from, and near enough to read a line of ink.
+ */
+const HOVER = toGround(CALF_AT);
+const HOVER_HIGH = 8.6;
+
+/** Where Kotako writes to it from, which is what it is turned towards. */
+const READER = toGround(CALF_SPOT.at);
+const HOVER_HEADING = Math.atan2(READER.z - HOVER.z, READER.x - HOVER.x);
+
+/** How far it drifts about that spot, and how far it turns its head about. */
+const HOVER_DRIFTS = 0.7;
+const HOVER_LOOKS = 0.3;
+
+/** The calf as it is down at the Drop-off, at a time on the scene's clock. */
+const hovering = (seconds: number): Whale => ({
+  at: [
+    HOVER.x + Math.sin(seconds * 0.21) * HOVER_DRIFTS,
+    HOVER_HIGH + Math.sin(seconds * 0.33) * HOVER_DRIFTS * 0.5,
+    HOVER.z + Math.cos(seconds * 0.17) * HOVER_DRIFTS,
+  ],
+  heading: HOVER_HEADING + Math.sin(seconds * 0.13) * HOVER_LOOKS,
+  long: CALF_LONG,
+  pitch: Math.sin(seconds * 0.33) * 0.07,
+  roll: Math.sin(seconds * 0.19) * 0.05,
+  stroke: seconds * BEAT.calf,
+});
+
+/** A water the calf goes round and round in: where, how wide and how fast. */
+interface Round {
+  /** The middle of it, in the scene. */
+  middle: Vec;
+  /** How far out from the middle it goes round, in metres. */
+  wide: number;
+  /** How fast it goes round, as an angle a second. */
+  turns: number;
+}
+
+/**
+ * The top of the water, which is high over the middle of the reef, and the
+ * deep, which is out past the Drop-off to the north where the floor falls
+ * away.
+ */
+const SURFACE: Round = { middle: [2, 15.5, -16], turns: 0.1, wide: 3.2 };
+const DEEP: Round = { middle: [66, -1, -62], turns: 0.08, wide: 4 };
+
+/** How far it rolls over as it plays, as an angle a second, and how it bobs. */
+const PLAY_ROLLS = 1.3;
+const PLAY_BOBS = 0.9;
+
+/** How far down a dive takes it, and how far its nose goes down with it. */
+const DIVE_DOWN = 2.4;
+const DIVE_NOSE = 0.5;
+
+/** The calf going round one of those waters, at a time on the scene's clock. */
+const rounding = ({ middle, turns, wide }: Round, seconds: number): Whale => {
+  const turn = seconds * turns;
+
+  return {
+    at: [
+      middle[0] + Math.cos(turn) * wide,
+      middle[1] + Math.sin(seconds * 0.27) * 0.4,
+      middle[2] + Math.sin(turn) * wide,
+    ],
+    heading: turn + TAU / 4,
+    long: CALF_LONG,
+    pitch: Math.sin(seconds * 0.27 + 1.2) * 0.06,
+    roll: MOST_LEAN * 0.6,
+    stroke: seconds * BEAT.calf,
+  };
+};
+
+/** The calf at the top of the water: going round, and rolling when it plays. */
+const atSurface = (seconds: number, kind: CalfKind): Whale => {
+  const there = rounding(SURFACE, seconds);
+
+  if (kind !== "play") {
+    return there;
+  }
+
+  const bob = Math.sin(seconds * PLAY_BOBS);
+
+  return {
+    ...there,
+    at: [there.at[0], there.at[1] + bob * 0.8, there.at[2]],
+    pitch: Math.cos(seconds * PLAY_BOBS) * 0.35,
+    roll: seconds * PLAY_ROLLS,
+  };
+};
+
+/** The calf out in the deep: going round, and down and up again on a dive. */
+const inDeep = (seconds: number, kind: CalfKind): Whale => {
+  const there = rounding(DEEP, seconds);
+
+  if (kind !== "dive") {
+    return there;
+  }
+
+  const down = (1 - Math.cos(seconds * 0.35)) / 2;
+
+  return {
+    ...there,
+    at: [there.at[0], there.at[1] - down * DIVE_DOWN, there.at[2]],
+    pitch: -Math.sin(seconds * 0.35) * DIVE_NOSE,
+  };
+};
+
+/** Where the calf is among its waters, and what it is at. */
+export interface CalfPose {
+  from: WaterId;
+  to: WaterId;
+  /** How far along from the one to the other, from 0 to 1. */
+  along: number;
+  kind: CalfKind;
+}
+
+/** The calf at its mother's side with nothing on, as it is where none is told. */
+export const AT_MOTHER: CalfPose = {
+  along: 1,
+  from: "mother",
+  kind: "idle",
+  to: "mother",
+};
+
+/**
+ * How the calf is to be drawn at a moment, from the calf as the reef last
+ * sent it. A reef that sent none has it at its mother's side.
+ */
+export const calfPoseAt = (
+  sent: { calf: Calf } | undefined,
+  now: number
+): CalfPose => {
+  if (sent === undefined) {
+    return AT_MOTHER;
+  }
+
+  const current = advanceCalf(sent.calf, now).calf;
+
+  return { ...calfWhereAt(current, now), kind: current.doing.kind };
+};
+
+/**
+ * How far down at the edge of the Drop-off the calf is, from 0 anywhere
+ * else to 1 there, which is how well it is heard from the reef.
+ */
+export const calfDown = ({ along, from, to }: CalfPose): number => {
+  const share = smoothstep(along);
+
+  return (to === "edge" ? share : 0) + (from === "edge" ? 1 - share : 0);
+};
+
+/**
+ * How well the calf is heard, from 0 to 1: as well as it is down at the
+ * edge, and wherever it is while it is the one followed.
+ */
+export const calfHeard = (pose: CalfPose, followed: boolean): number =>
+  followed ? 1 : calfDown(pose);
+
+/** The calf as it is in one of its waters. */
+const inWater = (
+  water: WaterId,
+  round: number,
+  seconds: number,
+  kind: CalfKind
+): Whale => {
+  if (water === "edge") {
+    return hovering(seconds);
+  }
+
+  if (water === "surface") {
+    return atSurface(seconds, kind);
+  }
+
+  return water === "deep"
+    ? inDeep(seconds, kind)
+    : besideAt("calf", round, seconds);
+};
+
+/** The steepest it noses up or down on its way from one water to another. */
+const STEEPEST = 0.6;
+
+/**
+ * Where one of the two is, and how it is turned. `round` is how far into its
+ * round the whale is, in seconds, and `seconds` the time its tail beats to
+ * and its calf wanders by, which is the same unless it is given. `pose` is
+ * where the calf is among its waters, which its mother never leaves hers
+ * for. On its way between two of them it swims nose first along the line
+ * from the one to the other.
+ */
+export const whaleAt = (
+  who: WhaleName,
+  round: number,
+  seconds = round,
+  pose: CalfPose = AT_MOTHER
+): Whale => {
+  if (who !== "calf") {
+    return besideAt(who, round, seconds);
+  }
+
+  const there = inWater(pose.to, round, seconds, pose.kind);
+
+  if (pose.from === pose.to || pose.along >= 1) {
+    return there;
+  }
+
+  const here = inWater(pose.from, round, seconds, "swimming");
+  const share = smoothstep(pose.along);
+  // How much of it is the swim itself: none at either end, all in the middle.
+  const under = Math.sin(share * Math.PI);
+  const east = there.at[0] - here.at[0];
+  const up = there.at[1] - here.at[1];
+  const south = there.at[2] - here.at[2];
+  const settled = here.heading + turned(here.heading, there.heading) * share;
+  const climb = Math.atan2(up, Math.hypot(east, south));
+
+  return {
+    at: [
+      mix(here.at[0], there.at[0], share),
+      mix(here.at[1], there.at[1], share),
+      mix(here.at[2], there.at[2], share),
+    ],
+    heading: settled + turned(settled, Math.atan2(south, east)) * under,
+    long: CALF_LONG,
+    pitch:
+      mix(here.pitch, there.pitch, share) * (1 - under) +
+      clamp(climb, -STEEPEST, STEEPEST) * under,
+    roll: mix(here.roll, there.roll, share) * (1 - under),
+    // Its tail beats as it always does, so that it never skips on the way.
+    stroke: seconds * BEAT.calf,
   };
 };
 
@@ -464,9 +699,10 @@ export interface Whales {
    * Moves the two of them on. Where it is on its round comes from the hour
    * on the reef's clock, so that everyone watching a reef sees its whale in
    * the same water, as they see Kotako in the same place. Its tail beats to
-   * the scene's own clock.
+   * the scene's own clock. `pose` is where the calf is among its waters.
+   * What it gives back is the calf as it was drawn, for a camera to follow.
    */
-  update: (seconds: number, hour: number) => void;
+  update: (seconds: number, hour: number, pose?: CalfPose) => Whale;
 }
 
 /** Builds the whale and its calf. */
@@ -496,16 +732,21 @@ export const createWhales = (material: Material): Whales => {
   mesh.frustumCulled = false;
   mesh.castShadow = true;
 
-  const update = (seconds: number, hour: number): void => {
+  const update = (seconds: number, hour: number, pose = AT_MOTHER): Whale => {
     const round = hour * SECONDS_AN_HOUR;
+    let calf = whaleAt("calf", round, seconds, pose);
 
     for (const { from, who } of drawn) {
-      place(still, from, whaleAt(who, round, seconds), positions);
+      const whale = whaleAt(who, round, seconds, pose);
+      place(still, from, whale, positions);
+      calf = who === "calf" ? whale : calf;
     }
 
     face(positions, normals);
     placed.needsUpdate = true;
     facing.needsUpdate = true;
+
+    return calf;
   };
 
   return { mesh, update };

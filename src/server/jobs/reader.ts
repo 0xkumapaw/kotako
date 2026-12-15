@@ -155,15 +155,18 @@ export const parseReading = (text: string): Parsed<Reading | null> => {
 };
 
 /**
- * Checks a reading as Kotako's own words are checked. One whose title or
- * summary fails is not kept at all, and a subject that fails is left out.
+ * Check every part of the reading that appears in the news. A subject
+ * that fails its own check is left out.
  */
 export const fitReading = async (
   reading: Reading,
   moderate: Moderate
 ): Promise<Reading | null> => {
   const [words, ...subjects] = await Promise.all([
-    isFitToShow(moderate, `${reading.title}\n${reading.summary}`),
+    isFitToShow(
+      moderate,
+      `${reading.title}\n${reading.site}\n${reading.summary}`
+    ),
     ...reading.subjects.map((subject) => isFitToShow(moderate, subject)),
   ]);
 

@@ -12,7 +12,7 @@ Kotako's own pictures, for places outside the site. They are block prints in thr
 | `x-banner-1500x500.png` | The header of the same account, with the name. `x-banner-plain-1500x500.png` is the same without it |
 | `post-1600x900.png` | A picture to post with, 16 by 9, with the name |
 | `og-1200x630.png` | The share card. `public/og.png` is the same file |
-| `tweets/` | Twenty-four pictures of Kotako's life on the reef, to post with. `tweets/README.md` says what each shows and has a post drafted for it |
+| `tweets/` | Twenty-eight pictures of Kotako's life on the reef, to post with. `tweets/README.md` says what each shows and has a post drafted for it |
 | `mix/` | Seven pictures that are real screenshots of the site set into prints, with the plain screenshots and the empty frames. `mix/README.md` says what each is |
 | `faces/` | Two other faces that were tried for the mark |
 

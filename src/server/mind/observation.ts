@@ -1,5 +1,6 @@
 import {
   BROWSE_KEY,
+  CALF_KEY,
   MAKE_KEY,
   cooldownKeyFor,
   THINK_KEY,
@@ -17,10 +18,14 @@ import {
 } from "../../world/activities.ts";
 import type { AnimalKind } from "../../world/animals.ts";
 import { animalsAt } from "../../world/animals.ts";
+import { CALF_PLACE } from "../../world/calf.ts";
 import type { DayPhase } from "../../world/clock.ts";
 import { SECOND, bedtimeAt, dayPhase, formatClock } from "../../world/clock.ts";
 import { dayNumber } from "../../world/creature.ts";
+import { addedNear, changedAt } from "../../world/familiarity.ts";
 import { energyOf, moodOf } from "../../world/feelings.ts";
+import { AT_SPOT, spotsAt } from "../../world/home.ts";
+import type { Displayed, Home, Piece } from "../../world/home.ts";
 import type { LandmarkId, Walk } from "../../world/landmarks.ts";
 import {
   dryFor,
@@ -98,11 +103,40 @@ export interface Observation {
     waiting: { from: string; text: string }[];
   } | null;
   /**
+   * Whether a letter waits in the hollow under the Mooring's block for
+   * Kotako to collect. It is told wherever Kotako is, and says nothing of
+   * what is waiting or who from. The server fills it in.
+   */
+  letters: boolean;
+  /**
+   * What there is to do by post, at the foot of the buoy's chain at the
+   * Mooring, if there is anyone to write to. The world knows nothing of the
+   * post office that carries a letter, so the server fills it in.
+   */
+  mail: {
+    /** Who Kotako can write to, by the names they are told under. */
+    creatures: string[];
+    /** How many more letters Kotako may write today. */
+    lettersLeft: number;
+    /** The letters Kotako has read and not answered, oldest first. */
+    unanswered: { from: string; text: string }[];
+  } | null;
+  /**
    * The fish visitors swim as, about Kotako: how many are close by, and
    * what they did by Kotako since the last look, in the world's words. The
    * world knows nothing of visitors, so the server fills it in.
    */
   fish: { near: number; did: string[] } | null;
+  /**
+   * The whale's calf, while it is down at the edge of the Drop-off: whether
+   * Kotako is there with it, and how long until Kotako may write to it
+   * again. The calf is no part of Kotako's world, so the server fills it
+   * in, and only where the calf has a mind.
+   */
+  calf: {
+    here: boolean;
+    readyInSeconds: number;
+  } | null;
   /** The workbench, if Kotako is where it is, and when it can be used. */
   workbench: { readyInSeconds: number } | null;
   /**
@@ -116,6 +150,12 @@ export interface Observation {
   } | null;
   /** Every landmark Kotako has come across, in the order they were found. */
   found: LandmarkId[];
+  /** Where Kotako has never been, and where there is something new to see. */
+  unfamiliar: {
+    unvisited: PlaceId[];
+    changed: (PlaceId | LandmarkId)[];
+    offTrack: PlaceId[];
+  };
   /**
    * Every other place, with how long the walk there takes. Out at a
    * landmark, the place it is off the track from is among them.
@@ -133,6 +173,13 @@ export interface Observation {
   lasting: string[];
   /** What the last few things Kotako made are called, newest first. */
   made: string[];
+  /** What Kotako has set out where it is, and what is in reach in the chest. */
+  nearby: Displayed[];
+  /** How the Den is kept, while Kotako is in it. */
+  home: Home | null;
+  /** Whether what is in reach in the chest is what a look through it found. */
+  rummaged: boolean;
+  stored: Piece[];
   /**
    * What the thing Kotako made today is called, if today's thing is made.
    * It is told wherever Kotako is, and memory fills it in.
@@ -149,10 +196,14 @@ export type Remembered = Pick<Observation, "recalled" | "known"> &
       | "lasting"
       | "made"
       | "madeToday"
+      | "stored"
       | "wondering"
       | "wonders"
       | "x"
       | "fish"
+      | "calf"
+      | "letters"
+      | "mail"
     >
   >;
 
@@ -227,6 +278,44 @@ const wanderFrom = (
   };
 };
 
+/**
+ * The whale's calf as Kotako finds it on a turn, or null while it is
+ * anywhere but down at the edge. Where Kotako is comes from what the turn
+ * was shown, how long it has been since the last line from the world, and
+ * whether the calf is down from the calf as it is at that moment.
+ */
+export const calfSeenFrom = (
+  { at, landmark, place }: Pick<Observation, "at" | "landmark" | "place">,
+  { cooldowns }: Pick<World, "cooldowns">,
+  down: boolean
+): Observation["calf"] =>
+  down
+    ? {
+        here: place === CALF_PLACE && landmark === null,
+        readyInSeconds: toSeconds((cooldowns[CALF_KEY] ?? 0) - at),
+      }
+    : null;
+
+/**
+ * Where Kotako has never been, and where there is something new to see. A
+ * new landmark off a familiar track can be noticed only while a wander
+ * would find it. All the mind gets is where the track is.
+ */
+const unfamiliar = (world: World, at: number): Observation["unfamiliar"] => ({
+  changed: [...PLACE_IDS, ...world.found].filter((site) =>
+    changedAt(world.familiar, site)
+  ),
+  offTrack: PLACE_IDS.filter((place) =>
+    landmarksNear(place).some(
+      (id) =>
+        addedNear(world.familiar, id) &&
+        !world.found.includes(id) &&
+        wanderLeadsTo(world, place, at)?.landmark === id
+    )
+  ),
+  unvisited: PLACE_IDS.filter((place) => !world.familiar[place]),
+});
+
 /** Builds the observation for a world that has already been brought up to `at`. */
 export const observe = (
   world: World,
@@ -253,6 +342,7 @@ export const observe = (
             ),
           },
     at,
+    calf: null,
     clock: formatClock(at),
     computer:
       place === BROWSE_PLACE && !away
@@ -273,10 +363,19 @@ export const observe = (
     ),
     energy: energyOf(creature),
     found: [...world.found],
+    unfamiliar: unfamiliar(world, at),
     heartbeat,
     known: [],
     landmark: out ?? null,
+    letters: false,
     made: [],
+    mail: null,
+    nearby: world.display.filter(
+      ({ spot }) => !away && AT_SPOT[spot].place === place
+    ),
+    home: !away && place === "den" ? world.home : null,
+    rummaged: world.search !== null && !away && spotsAt(place).length > 0,
+    stored: [],
     madeToday: null,
     lookReadyInSeconds: toSeconds(
       (world.cooldowns[inspectKeyFor(out ?? place)] ?? 0) - at

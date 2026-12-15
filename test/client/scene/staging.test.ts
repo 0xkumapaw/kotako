@@ -11,6 +11,8 @@ import {
   LANDMARK_STANDS,
   OUTLOOK,
   ROCK_POOLS_AT,
+  CALF_AT,
+  CALF_SPOT,
   SEATS,
   SHED,
   CAFE,
@@ -293,6 +295,24 @@ describe("staging Kotako in the scene", () => {
     });
   });
 
+  it("writes to the whale's calf from the edge, turned to where the calf hangs about", () => {
+    const writing = creatureDoing({
+      endsAt: 3 * MINUTES,
+      kind: "with_calf",
+      placeId: "dropoff",
+      startedAt: 0,
+    });
+
+    const staged = stage(writing, 90_000);
+
+    expect(staged).toMatchObject({ at: CALF_SPOT.at, stance: "standing" });
+    expect(staged.heading).toBeCloseTo(
+      Math.atan2(CALF_AT.y - CALF_SPOT.at.y, CALF_AT.x - CALF_SPOT.at.x)
+    );
+    // The same edge it stares into the deep from.
+    expect(CALF_SPOT.at).toStrictEqual<Point | undefined>(SPOTS.gaze?.at);
+  });
+
   it("leaves the rest of what Kotako does where it is done, rain or no rain", () => {
     const moved = (
       [
@@ -300,6 +320,7 @@ describe("staging Kotako in the scene", () => {
         ["eat", "clams"],
         ["play", "shallows"],
         ["greet", "pass"],
+        ["with_calf", "dropoff"],
         ["tinker", "wreck"],
         ["inspecting", "dropoff"],
         ["watching", "seep"],

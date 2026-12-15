@@ -3,6 +3,8 @@ import {
   BROWSE_COOLDOWN_SECONDS,
   BROWSE_PLACE,
   BROWSE_SECONDS,
+  CALF_COOLDOWN_SECONDS,
+  CALF_SECONDS,
   INSPECT_COOLDOWN_SECONDS,
   INSPECT_SECONDS,
   MAKE_PLACE,
@@ -15,11 +17,14 @@ import {
   WANDER_SECONDS,
   WATCH_COOLDOWN_SECONDS,
   WATCH_SECONDS,
+  WRITE_PLACE,
+  WRITE_SECONDS,
   FISH_PLAY_SECONDS,
   offeredAt,
   outAt,
 } from "./activities.ts";
 import { animalsAt } from "./animals.ts";
+import { CALF_NAME, CALF_PLACE } from "./calf.ts";
 import {
   MINUTE,
   SECOND,
@@ -29,8 +34,10 @@ import {
   nextDayAt,
   nextWakeAt,
 } from "./clock.ts";
-import { REFUSAL_HIT, clampMoodBump } from "./creature.ts";
+import { REFUSAL_HIT, clampMoodBump, dayNumber } from "./creature.ts";
 import { describeDoing } from "./describe.ts";
+import { arrange, clothName, spotsAt } from "./home.ts";
+import type { Arrangement, Decoration, Piece, Rummage } from "./home.ts";
 import type { LandmarkId } from "./landmarks.ts";
 import {
   LANDMARKS,
@@ -40,10 +47,12 @@ import {
   landmarksNear,
   walkDuration,
 } from "./landmarks.ts";
+import type { Penned } from "./letters.ts";
+import { LETTER_MAX_LENGTH, tidyLetter } from "./letters.ts";
 import type { PlaceId } from "./map.ts";
 import { PLACES, findRoute, isPlaceId } from "./map.ts";
 import type { Written } from "./posts.ts";
-import { POST_MAX_WEIGHT, tidyHandle, tidyPost } from "./posts.ts";
+import { POST_MAX_WEIGHT, tidyHandle, tidyPost, tidyReply } from "./posts.ts";
 import type { AdvancedWorld, World, WorldEvent } from "./world.ts";
 import { advanceWorld } from "./world.ts";
 
@@ -52,6 +61,9 @@ import { advanceWorld } from "./world.ts";
  * itself: it asks, and `act` either does it or refuses with a reason.
  */
 export type Action =
+  | Arrangement
+  | Decoration
+  | Rummage
   | { type: "go_to"; place: PlaceId }
   | { type: "use_place" }
   | { type: "inspect" }
@@ -68,6 +80,8 @@ export type Action =
     }
   | { type: "reply"; to: string; text: string }
   | { type: "play_with_fish" }
+  | { type: "write_to_calf"; text: string }
+  | { type: "write"; to: string; text: string }
   | { type: "say"; text: string }
   | { type: "wait"; minutes: number };
 
@@ -94,6 +108,12 @@ export const WHAT_MAX_LENGTH = 80;
 
 /** The key that using the workbench goes by in the cooldowns. */
 export const MAKE_KEY = "make";
+
+/** The key that writing to the whale's calf goes by in the cooldowns. */
+export const CALF_KEY = "calf";
+
+/** The key that writing a letter goes by in the list of recent actions. */
+export const WRITE_KEY = "write";
 
 /** The key that writing on X goes by in the list of recent actions. */
 export const POST_KEY = "post";
@@ -123,8 +143,28 @@ export const labelAction = (action: Action): string => {
       return `say "${action.text}"`;
     }
 
+    case "write_to_calf": {
+      return `write_to_calf "${action.text}"`;
+    }
+
+    case "write": {
+      return `write to ${action.to.trim()} "${action.text}"`;
+    }
+
     case "browse": {
       return `browse "${action.topic}"`;
+    }
+
+    case "arrange": {
+      return `arrange ${action.id} ${action.to}`;
+    }
+
+    case "decorate": {
+      return `decorate ${action.part} ${clothName(action)}`;
+    }
+
+    case "rummage": {
+      return "rummage";
     }
 
     case "make": {
@@ -695,6 +735,93 @@ const startFishPlay = (world: World, at: number): Acted => {
 };
 
 /**
+ * Has Kotako write a line in ink for the whale's calf from the Drop-off,
+ * and stay by it a few minutes. The calf is no part of Kotako's world: it
+ * has a life of its own beside it. So the world says only where Kotako has
+ * to be and how long it stays, and whether the calf is down there to be
+ * written to, and has a mind to read with, is for the server to say.
+ */
+const startCalf = (world: World, text: string, at: number): Acted => {
+  const here = world.creature.activity.placeId;
+  const edge = PLACES[CALF_PLACE].name;
+
+  if (here !== CALF_PLACE || world.creature.activity.landmark !== undefined) {
+    return refuse(
+      world,
+      at,
+      `${CALF_NAME} only comes down off ${edge}. You would have to be there.`,
+      `Kotako went to write something for ${CALF_NAME}, but the calf only comes down off ${edge}.`
+    );
+  }
+
+  const trimmed = text.trim();
+
+  if (trimmed.length === 0 || trimmed.length > SAY_MAX_LENGTH) {
+    return refuse(
+      world,
+      at,
+      trimmed.length === 0
+        ? `You drew up some ink for ${CALF_NAME} but had nothing to write.`
+        : `That is too much to write at once. Keep it to ${SAY_MAX_LENGTH} characters or fewer.`,
+      `Kotako went to write something for ${CALF_NAME} and got in a muddle.`
+    );
+  }
+
+  const readyAt = world.cooldowns[CALF_KEY] ?? 0;
+
+  if (readyAt > at) {
+    return refuse(
+      world,
+      at,
+      `${CALF_NAME} has swum off for a turn about. Give it another ${describeSpan(readyAt - at)}.`,
+      `Kotako had more to write for ${CALF_NAME}, but the calf had swum off for a turn about.`
+    );
+  }
+
+  if (isRepetitive(world, CALF_KEY)) {
+    return refuse(
+      world,
+      at,
+      `You have written to ${CALF_NAME} a lot just now. Do something else for a bit.`,
+      `Kotako has written to ${CALF_NAME} a lot just now and let the calf be.`
+    );
+  }
+
+  const endsAt = at + CALF_SECONDS * SECOND;
+
+  const begun = start(
+    world,
+    {
+      endsAt,
+      kind: "with_calf",
+      placeId: here,
+      rewarding: world.creature.needs.company < REWARD_BELOW,
+      startedAt: at,
+    },
+    CALF_KEY,
+    { key: CALF_KEY, until: endsAt + CALF_COOLDOWN_SECONDS * SECOND }
+  );
+
+  return {
+    ...begun,
+    events: [
+      {
+        at,
+        kind: "said",
+        text: `Kotako wrote in ink for ${CALF_NAME}: \u201C${trimmed}\u201D`,
+      },
+    ],
+    world: { ...begun.world, said: { at, text: trimmed } },
+  };
+};
+
+/** What Kotako wrote for X as it would go out, or why it could not. */
+export const writtenFor = (
+  action: Extract<Action, { type: "post" | "reply" }>
+): Written =>
+  action.type === "reply" ? tidyReply(action.text) : tidyPost(action.text);
+
+/**
  * Has Kotako stop and get the phone out to write something for X: a post of
  * its own, or an answer to someone. It can be done anywhere, out at a
  * landmark as much as at a place. The world knows nothing of X: it only
@@ -724,7 +851,7 @@ const startPost = (
     );
   }
 
-  const written = tidyPost(action.text);
+  const written = writtenFor(action);
 
   if (!written.ok) {
     return refuse(world, at, UNWRITTEN[written.why], muddle);
@@ -751,6 +878,165 @@ const startPost = (
     POST_KEY,
     null
   );
+};
+
+/** Why words cannot go in a letter, as Kotako is told it. */
+const UNPENNED: Readonly<Record<Exclude<Penned, { ok: true }>["why"], string>> =
+  {
+    address:
+      "A letter cannot carry a web address, or anything that looks like one. Leave it out, and put a space after every full stop.",
+    code: "A letter cannot carry a long run of letters and digits. Leave it out.",
+    empty: "You settled at the foot of the chain with nothing to write.",
+    long: `That is too long for one letter. Keep it to ${LETTER_MAX_LENGTH} characters or fewer.`,
+  };
+
+/**
+ * Settles Kotako at the foot of the buoy's chain at the Mooring, to write a
+ * letter in ink to another creature. The world knows nothing of who there
+ * is to write to, or of how a letter gets to them: it only says whether the
+ * words could go in one, and how long the writing takes. Whether there is
+ * anyone by that name, and any post going out, is for the server to say.
+ */
+const startWrite = (
+  world: World,
+  action: Extract<Action, { type: "write" }>,
+  at: number
+): Acted => {
+  const here = world.creature.activity.placeId;
+  const mooring = PLACES[WRITE_PLACE].name;
+
+  if (here !== WRITE_PLACE || world.creature.activity.landmark !== undefined) {
+    return refuse(
+      world,
+      at,
+      `A letter can only go from here up the buoy's chain, at ${mooring}.`,
+      `Kotako wanted to write a letter, but letters go up the buoy's chain at ${mooring}.`
+    );
+  }
+
+  const muddle = "Kotako settled down to write a letter and got in a muddle.";
+
+  if (action.to.trim() === "") {
+    return refuse(
+      world,
+      at,
+      "A letter needs someone to go to. Name them as they are named to you.",
+      muddle
+    );
+  }
+
+  const penned = tidyLetter(action.text);
+
+  if (!penned.ok) {
+    return refuse(world, at, UNPENNED[penned.why], muddle);
+  }
+
+  if (isRepetitive(world, WRITE_KEY)) {
+    return refuse(
+      world,
+      at,
+      "You have written a lot of letters lately. Try something different.",
+      "Kotako has written a lot of letters lately and put the ink away."
+    );
+  }
+
+  const endsAt = at + WRITE_SECONDS * SECOND;
+
+  return start(
+    world,
+    { endsAt, kind: "writing", placeId: here, startedAt: at },
+    WRITE_KEY,
+    null
+  );
+};
+
+/** What Kotako writes for someone else to read: on X, or in a letter. */
+type Writing = Extract<Action, { type: "post" | "reply" | "write" }>;
+
+const isWriting = (action: Action): action is Writing =>
+  action.type === "post" || action.type === "reply" || action.type === "write";
+
+/** Sets Kotako to write, on the phone or in a letter, as the action asks. */
+const startWriting = (world: World, action: Writing, at: number): Acted =>
+  action.type === "write"
+    ? startWrite(world, action, at)
+    : startPost(world, action, at);
+
+/**
+ * Has Kotako see to its things in the Den or the Wreck: set out, move, put
+ * away or let go of something it made, change the weed of one of the soft
+ * things in the Den, or look through the chest for something. It takes no
+ * time, and is not done over and over.
+ */
+const putInPlace = (
+  world: World,
+  action: Arrangement | Decoration | Rummage,
+  at: number,
+  stored: readonly Piece[]
+): Acted => {
+  const { landmark, placeId } = world.creature.activity;
+
+  if (landmark !== undefined) {
+    return refuseAway(world, landmark, at);
+  }
+
+  const leave = (reason: string): Acted =>
+    refuse(world, at, reason, "Kotako left things as they were.");
+
+  if (isRepetitive(world, "arrange")) {
+    return leave("Leave things as they are for a while.");
+  }
+
+  const done = (
+    text: string,
+    changes: Partial<Pick<World, "display" | "home" | "search">>
+  ): Acted => ({
+    events: [{ at, kind: "arranged", link: "/gallery", text }],
+    result: { ok: true, summary: text },
+    world: {
+      ...world,
+      ...changes,
+      recentActions: [...world.recentActions, "arrange"].slice(-RECENT_ACTIONS),
+    },
+  });
+
+  if (action.type === "decorate") {
+    if (placeId !== HOME) {
+      return leave(`The soft things are in ${PLACES[HOME].name}.`);
+    }
+
+    const { part, colour, pattern } = action;
+    const current = world.home[part];
+
+    if (current.colour === colour && current.pattern === pattern) {
+      return leave("That weed is already there.");
+    }
+
+    return done(
+      `Kotako changed the weed of the ${part} to ${clothName(action)}.`,
+      { home: { ...world.home, [part]: { colour, pattern } } }
+    );
+  }
+
+  if (action.type === "rummage") {
+    if (spotsAt(placeId).length === 0) {
+      return leave("Look through your chest in the Den or the Wreck.");
+    }
+
+    return done("Kotako went through the chest.", { search: action.query });
+  }
+
+  const change = arrange(
+    world.display,
+    stored,
+    placeId,
+    action,
+    dayNumber(world.creature, at)
+  );
+
+  return change.ok
+    ? done(change.text, { display: change.display })
+    : leave(change.reason);
 };
 
 const say = (world: World, text: string, at: number): Acted => {
@@ -836,9 +1122,15 @@ const startThink = (world: World, at: number): Acted => {
  * Carries out one action at the given moment, or refuses it. A refusal
  * changes nothing except Kotako's mood, which takes a knock.
  */
-export const act = (world: World, action: Action, at: number): Acted => {
+export const act = (
+  world: World,
+  action: Action,
+  at: number,
+  stored: readonly Piece[] = []
+): Acted => {
   const advanced = advanceWorld(world, at);
-  const current = advanced.world;
+  // A look through the chest is for the turn after it, and no longer.
+  const current = { ...advanced.world, search: null };
   const { activity } = current.creature;
 
   let acted: Acted;
@@ -867,12 +1159,20 @@ export const act = (world: World, action: Action, at: number): Acted => {
     acted = startWatch(current, at);
   } else if (action.type === "browse") {
     acted = startBrowse(current, action.topic, at);
+  } else if (
+    action.type === "arrange" ||
+    action.type === "decorate" ||
+    action.type === "rummage"
+  ) {
+    acted = putInPlace(current, action, at, stored);
   } else if (action.type === "make") {
     acted = startMake(current, action.what, at);
-  } else if (action.type === "post" || action.type === "reply") {
-    acted = startPost(current, action, at);
+  } else if (isWriting(action)) {
+    acted = startWriting(current, action, at);
   } else if (action.type === "play_with_fish") {
     acted = startFishPlay(current, at);
+  } else if (action.type === "write_to_calf") {
+    acted = startCalf(current, action.text, at);
   } else {
     acted = startWait(current, action.minutes, at);
   }

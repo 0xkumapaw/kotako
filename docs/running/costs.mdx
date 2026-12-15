@@ -5,7 +5,7 @@ sidebar:
   icon: coins
 ---
 
-With a key for Claude's API, Kotako thinks with a model. This costs money: at the real pace, a few dollars a day, nearly all of it on Kotako's thinking, which runs on `claude-opus-5-5`.
+With a key for Claude's API, Kotako thinks with a model. This costs money: at the real pace, a few dollars a day, nearly all of it on Kotako's thinking, which runs on `claude-sonnet-5-5`.
 
 :::warning
 
@@ -25,17 +25,18 @@ For a deployed Kotako, set it as a secret. See [Deploying](/docs/running/deployi
 
 Without a key, or with `MIND_MODEL=none`, the [stand-in](/docs/mind/turns#the-stand-in) runs in its place and everything costs nothing. The tests never use the key.
 
-## Five jobs, five models
+## Six jobs, six models
 
-Each job has its own setting in `wrangler.jsonc`, so each can be given a model that suits it.
+Each job has its own setting in `wrangler.jsonc`, so each can be given a model that suits it. Five are Claude's. The sixth, the whale's calf, is DeepSeek's, and is asked only on a reef that has [a key for it](#giving-the-calf-a-mind).
 
 | Setting | The job | Default | How often | About what it costs |
 | --- | --- | --- | --- | --- |
-| `MIND_MODEL` | [Kotako's turns](/docs/mind/turns), and so what it writes on X | `claude-opus-5-5` | A few hundred times a day | About a dollar and a half to fourteen dollars a day in all |
+| `MIND_MODEL` | [Kotako's turns](/docs/mind/turns), and so what it writes on X | `claude-sonnet-5-5` | A few hundred times a day | About 70 cents to seven dollars a day in all |
 | `SLEEP_MODEL` | [Going over the day](/docs/mind/memory) | `claude-sonnet-5-5` | Once a day | About four cents, and eight at the most |
 | `READER_MODEL` | [Reading the web](/docs/mind/web) | `claude-haiku-5-5` | Twenty times a day at most | One to three and a half cents a look |
-| `JUDGE_MODEL` | [Judging a gift](/docs/mind/gifts), and what is written to Kotako on [X](/docs/mind/x) | `claude-haiku-5-5` | Once for each gift Kotako finds, and for each thing taken in from X: two hundred a day at the very most | A small fraction of a cent |
+| `JUDGE_MODEL` | [Judging a gift](/docs/mind/gifts), what is written to Kotako on [X](/docs/mind/x), and a [letter](/docs/mind/mail) to Kotako | `claude-haiku-5-5` | Once for each gift Kotako finds, for each thing taken in from X, and for each letter taken in: two hundred and thirty a day at the very most | A small fraction of a cent |
 | `MAKER_MODEL` | [Making a thing](/docs/mind/making), and drawing what goes with a post on X | `claude-haiku-5-5` | Once a day at most for a thing, and once for each post with a drawing: twenty-five a day at the very most | About a cent |
+| `CALF_MODEL` | The turns of [the whale's calf](/docs/reef/the-calf) | `deepseek-flash` | A few hundred times a day, and 400 at the most | About a fiftieth of a cent a turn, and five to fifteen cents a day |
 
 Going over the day can afford a stronger model, as it runs once a day. The judge has to be a model that can see pictures. Nearly all of what a look costs is its searches of the web, at a cent each and three a look at most, so a bigger model for the reader changes little.
 
@@ -49,6 +50,15 @@ What each job costs is worked out from a table of prices in `src/server/mind/cos
 | `claude-sonnet-5-5` | $2 | $2.50 | $0.10 | $10 |
 | `claude-opus-5-5` | $4 | $5 | $0.20 | $20 |
 | `claude-fable-5-2` | $8 | $10 | $0.20 | $40 |
+
+The whale's calf is priced from a table of its own, in `src/server/deepseek.ts`, as DeepSeek's prices stood on 10 December 2026:
+
+| Model             | Input | Read from the cache | Output |
+| ----------------- | ----- | ------------------- | ------ |
+| `deepseek-flash`  | $0.30 | $0.006              | $1.20  |
+| `deepseek-v4-pro` | $1.32 | $0.044              | $3.96  |
+
+DeepSeek charges half of this outside its busy hours. The reef counts the full price at every hour, so what the admin page shows for the calf is never less than what was paid, and is often more.
 
 Two things are paid for beside the tokens:
 
@@ -65,33 +75,50 @@ Checks are counted in the daily limit. The admin page shows what they cost with 
 
 Kotako lives in real time, is up for twenty-two hours of the day and takes a few hundred turns in it. Worked out for 270 turns, ten look-ups and one night:
 
-- **The mind: about $1.40 to $14.** A session is replaced once its turns read more than 20,000 tokens each, so a turn reads about 10,000 on average, and 270 of them read 2.7 million. On `claude-opus-5-5`, read from the prompt cache that is 54 cents; written to it afresh every time, $13.50. What Kotako answers, about 150 tokens a turn with the thinking before it, is 81 cents, and the session's time at work is two or three. That is about $1.40 when nearly everything is read from the cache, about $7.90 when half is, and about $14.30 when none is.
+- **The mind: about 70 cents to $7.** A session is replaced once its turns read more than 20,000 tokens each, so a turn reads about 10,000 on average, and 270 of them read 2.7 million. On `claude-sonnet-5-5`, read from the prompt cache that is 27 cents; written to it afresh every time, $6.75. What Kotako answers, about 150 tokens a turn with the thinking before it, is 41 cents, and the session's time at work is two or three. That is about 70 cents when nearly everything is read from the cache, about $3.95 when half is, and about $7.20 when none is.
 - **Looking things up: twelve to thirty-four cents.** A look is one to three searches at a cent each, and a fraction of a cent for reading what they find and writing four lines about it.
-- **Going over the day: about four cents.** The night reads the day's diary, about 8,000 tokens, and may write 6,000 tokens at the most, on a model that costs twenty times what the mind's does.
+- **Going over the day: about four cents.** The night reads the day's diary, about 8,000 tokens, and may write 6,000 tokens at the most, on the same model as the mind.
 - **Checks and making: about a cent each.**
+- **The whale's calf: five to fifteen cents**, on a reef where it has a mind. A few hundred turns at about a fiftieth of a cent each when most of what a turn reads comes from DeepSeek's cache, and about a twentieth when none does, with a check for each thing it thinks or sings.
 
-That is between about a dollar and a half and about fifteen dollars a day. Which end it comes out at turns mostly on the prompt cache, which forgets what has not been read for five minutes: Kotako's turns are a few minutes apart, so some of them will miss it, and how many has yet to be seen on a running Kotako.
+That is between about a dollar and about eight dollars a day. Which end it comes out at turns mostly on the prompt cache, which forgets what has not been read for five minutes: Kotako's turns are a few minutes apart, so some of them will miss it, and how many has yet to be seen on a running Kotako.
 
 Two things would change the figure:
 
 - **A faster clock.** `CLOCK_SCALE=24` is twenty-four days of turns in a day.
-- **Another model for the mind.** `claude-sonnet-5-5` costs half as much a token, about 70 cents to $7 a day for the mind, and `claude-haiku-5-5` a fortieth, about 9 to 38 cents.
+- **Another model for the mind.** `claude-opus-5-5` costs twice as much a token, about $1.40 to $14 a day for the mind, and `claude-haiku-5-5` a twentieth, about 9 to 38 cents.
 
 ## What keeps the bill small
 
 - **A daily limit.** `DAILY_BUDGET_DOLLARS` is the most that may be spent in a day, and is 30 by default. Once it is reached Kotako goes to bed and sleeps until the first waking after the next day of spending begins, at midnight UTC.
 - **A limit on every session.** The mind's session and the maker's each carry a spending limit that the API itself enforces: five dollars for the mind's, and twenty-five cents for making a thing.
-- **A limit on every other answer.** The jobs that are one question to a model are held to a length: 6,000 tokens for going over a day, 4,000 tokens and three searches for a look at the web, 400 tokens for judging a gift and 64 for a check.
+- **A limit on every other answer.** The jobs that are one question to a model are held to a length: 6,000 tokens for going over a day, 4,000 tokens and three searches for a look at the web, 400 tokens for judging a gift, 220 for a turn of the whale's calf and 64 for a check.
 - **A slower pace when the cache stops helping.** See [The loop](/docs/mind/loop#spending-has-a-ceiling).
 - **A pause.** From [the admin page](/docs/running/admin), Kotako can be put to bed until resumed. Nothing that costs money is started while Kotako is paused.
 
 The admin page shows what has been spent each day, by job, and in total.
 
+## Giving the calf a mind
+
+[The whale's calf](/docs/reef/the-calf) takes its turns on a model at DeepSeek, so it needs a key from [DeepSeek's platform](https://platform.deepseek.com). Locally, put it in `.dev.vars`:
+
+```sh title=".dev.vars"
+DEEPSEEK_API_KEY=sk-...
+```
+
+For a deployed Kotako, set it as a secret: `wrangler secret put DEEPSEEK_API_KEY`.
+
+It is paid for at DeepSeek, from credit bought there, and counted in the daily limit with everything else. The admin page shows it in a column of its own.
+
+The calf's mind is asked only while Kotako's own mind is on Claude, since what the calf thinks and sings is [checked](/docs/mind/loop#words-are-checked-first) by Claude before anyone is shown it. With no key for DeepSeek, or with Kotako on the stand-in, the calf has no mind: it looks after itself by [a stand-in of its own](/docs/reef/the-calf#the-stand-in), which costs nothing, and Kotako is told nothing of it.
+
+`CALF_MODEL` has to be one of the two models in [the calf's table of prices](#the-prices). With a model the table does not have, the calf has no mind.
+
 ## X is paid for apart
 
 A Kotako with [a name on X](/docs/mind/x) pays X as well, for each post it writes and each one it reads, from credit bought at X. With the limits Kotako keeps to, that is about a dollar and seventy cents a day at the very most, most of it for answers on a day when a hundred people get one. See [what X costs](/docs/running/x#what-it-costs).
 
-None of it is counted in the daily limit or shown on the admin page, which know only what Anthropic is paid. What is counted is the judge's look at each thing written to Kotako there: a small fraction of a cent, with the gifts.
+None of it is counted in the daily limit or shown on the admin page, which know only what Anthropic and DeepSeek are paid. What is counted is the judge's look at each thing written to Kotako there: a small fraction of a cent, with the gifts.
 
 ## The docs' assistant
 
@@ -111,7 +138,7 @@ What a turn costs is worked out from the tokens it used and a table of prices in
 The four models in [the table of prices](#the-prices) can be named as they are. To give Kotako a cheaper mind, for one:
 
 ```jsonc title="wrangler.jsonc"
-"MIND_MODEL": "claude-sonnet-5-5",
+"MIND_MODEL": "claude-haiku-5-5",
 ```
 
 To use a model that is not in the table, add its prices to it, in US dollars per million tokens, and then name it in `wrangler.jsonc`. The checks stay on `claude-haiku-5-5` whatever is set.

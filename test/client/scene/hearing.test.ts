@@ -242,6 +242,19 @@ describe("what the reef sounds like", () => {
     ).toBeLessThan(morning / 4);
   });
 
+  it("has the calf sing while it is down at the reef, whatever the hour", () => {
+    const quiet = mixFor(heard({ hour: MIDNIGHT })).whales;
+    const down = mixFor(heard({ calf: 1, hour: MIDNIGHT })).whales;
+    const halfway = mixFor(heard({ calf: 0.5, hour: MIDNIGHT })).whales;
+    const morning = mixFor(heard({ hour: MORNING })).whales;
+
+    expect(quiet).toBe(0);
+    expect(down).toBeGreaterThan(0.4);
+    expect(halfway).toBeCloseTo(down / 2);
+    // It is no louder than the whales are of a morning by themselves.
+    expect(mixFor(heard({ calf: 1, hour: MORNING })).whales).toBe(morning);
+  });
+
   it("has bubbles where a string of them comes up, and only from near by", () => {
     expect(mixFor(heard({ at: POOL })).bubbles).toBe(1);
     expect(mixFor(heard({ at: farFromBubbles() })).bubbles).toBe(0);

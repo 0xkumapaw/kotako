@@ -1,3 +1,5 @@
+import { generateKeyPairSync } from "node:crypto";
+
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
@@ -12,18 +14,31 @@ const refuse = (request: { url: string }): Response =>
 
 // The clock is pinned to real time, whatever a local .dev.vars has set, and
 // the admin secret is one made up for the tests. So is the name Kotako is to
-// have on X.
+// have on X, and so are the post office Kotako writes through and the domain
+// Kotako is on its roster as: neither is anywhere.
 const BINDINGS = {
   ADMIN_SECRET: "a-secret-only-the-tests-know",
+  // The whale's calf is on the model the reef names, whatever a local
+  // .dev.vars has set.
+  CALF_MODEL: "deepseek-flash",
   CLOCK_SCALE: "1",
   // No coin, whatever `wrangler.jsonc` names: a reef with one asks Solana
   // about it, and no test's Worker may reach the network.
   COIN_MINT: "",
+  MAIL_DOMAIN: "kotako.example",
+  MAIL_OFFICE: "https://mail.example",
   // And no wallet to send a shell from, whatever a local .dev.vars has set:
   // a test that sends one gives its world a wallet only the tests have.
   SHELL_WALLET_SECRET_KEY: "",
   X_HANDLE: "kotako_world",
 };
+
+// A key for Kotako's letters, made afresh for each run of the tests and
+// written down as `make-key` writes the private half of one. It is on no
+// post office's roster.
+const MAIL_KEY = generateKeyPairSync("ed25519")
+  .privateKey.export({ format: "der", type: "pkcs8" })
+  .toString("base64url");
 
 // The mind is pinned to the stand-in and there is no key, whatever a local
 // .dev.vars has set, so that no test can spend money.
@@ -33,9 +48,17 @@ const BINDINGS = {
 // up, and what it shows X for a secret is not one. A world that signs in is
 // given a pretend X to talk to (`test/fake-x-api.ts`), and one that is given
 // none is refused the network like anything else.
+//
+// It has a key for the post as well, so that collecting letters and writing
+// them are tested, against a pretend post office (`test/fake-post-office.ts`)
+// whose roster is given the public half of it.
 const STAND_IN = {
+  MAIL_KEY,
   MIND_MODEL: "none",
   ANTHROPIC_API_KEY: "",
+  // Nor is there a key for DeepSeek, so the whale's calf has nothing to
+  // answer with unless a test gives it something.
+  DEEPSEEK_API_KEY: "",
   X_CLIENT_ID: "kotakos-app",
   X_CLIENT_SECRET: "not-a-secret-the-tests-made-it-up",
 };
@@ -48,7 +71,14 @@ const STAND_IN = {
 // as far as the models go round, so that a test can tell which was asked.
 const KEYED = {
   ANTHROPIC_API_KEY: "not-a-key-the-tests-made-it-up",
+  // And a key for DeepSeek that is not one either, so that what asks the
+  // whale's calf is built. A test that asks gives its world a pretend
+  // DeepSeek (`test/fake-deepseek-api.ts`).
+  DEEPSEEK_API_KEY: "not-a-key-for-deepseek-either",
   JUDGE_MODEL: "claude-fable-5-2",
+  // What this lot has for a key to the post is not one, as a key that was
+  // pasted wrongly is not: such a Kotako has no post, and says why.
+  MAIL_KEY: "not-a-key-the-tests-made-it-up",
   MAKER_MODEL: "claude-sonnet-5-5",
   MIND_MODEL: "claude-haiku-5-5",
   READER_MODEL: "claude-opus-5-5",

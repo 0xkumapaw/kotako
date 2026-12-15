@@ -81,7 +81,7 @@ In development, `/studio` shows the picture with Kotako doing any one thing, at 
 
 - **The world:** keep `src/world/` deterministic and free of dependencies. The Worker and every viewer work the world out separately and have to agree, so time comes in as an argument and chance comes from the world's seed. It never calls `Date.now()` or `Math.random()`.
 - **The mind:** nothing Kotako says is written in advance. If Kotako should know something, tell the mind and let it choose its own words.
-- **Tests cost nothing:** anything that talks to Claude's API is tested against a pretend one (`test/fake-claude-api.ts`). Don't add a test that calls Anthropic.
+- **Tests cost nothing:** anything that talks to Claude's API is tested against a pretend one (`test/fake-claude-api.ts`), and anything that talks to DeepSeek against another (`test/fake-deepseek-api.ts`). Don't add a test that calls Anthropic or DeepSeek.
 - **What visitors send:** nothing a visitor writes reaches Kotako's mind unchecked, and no picture reaches it at all. A change to gifts has to keep that true, and so does anything new that lets words in from outside.
 - **The picture:** it is low-poly, with broad flat facets and matte colours. Build from the kit in `src/client/scene/kit.ts` and take colours from `palette.ts`.
 - **The interface:** it is cut paper and a notebook. Build from what is in `src/client/styles.css` and `src/client/hud/` before adding anything new.

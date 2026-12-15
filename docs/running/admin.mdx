@@ -35,8 +35,8 @@ Make it long and random, such as the output of `openssl rand -base64 32`.
 - When the loop last ticked, and when the next heartbeat is due.
 - How many turns the mind has been given, ever.
 - The last turn: when, how long it took, what Kotako did, and whether it worked.
-- How many turns in a row have gone wrong, and the last five that did, with why. An answer that could not be read is quoted, and a turn that ended with no answer says what it produced in its place.
-- What is under way beside the mind: a night's remembering, a look at the web, a gift being judged, a thing being made.
+- How many turns in a row have gone wrong, and the last five that did, with why. An answer that could not be read is quoted. A turn that ended with no answer, at the second time of asking, says what each asking produced in its place. A turn that ran out of time says what it was waiting for.
+- What is under way beside the mind: a night's remembering, a look at the web, a gift being judged, a thing being made, a turn of the whale's calf.
 - The share of recent input that came from the prompt cache.
 - What [the watch](/docs/running/watching) makes of things, and whether anyone is told.
 - Whether the stand-in is running in place of a model.
@@ -44,18 +44,20 @@ Make it long and random, such as the output of `openssl rand -base64 32`.
 **The money.**
 
 - The daily limit, what has been spent today and when the spending day ends.
-- The last fourteen days, each split by what the money went on: the mind, sleeping, reading, gifts and making.
+- The last fourteen days, each split by what the money went on: the mind, sleeping, reading, gifts, making and the whale's calf.
 - Everything spent since Kotako was born.
 
 **Sessions and models.** Which session the mind is in and the day it was opened, any session that is making something, and the model each job runs on.
 
 **X.** Whether Kotako is signed in to [X](/docs/running/x), and as whom. How many posts and answers Kotako has written today, how many things are waiting for an answer, and how many posts have been read from X today, which is what X charges for. The last thing that went wrong there, and when. A button signs Kotako in or out. The tokens are never shown.
 
+**Post.** For a Kotako with [post](/docs/running/mail): the post office it writes through, whether that has Kotako on its roster, and who else is on it to write to. How many letters Kotako has written today, how many wait under the Mooring's block, how many it has read and not answered, and how many the post office has handed over today. The last thing that went wrong with the post, and when. There is nothing to press: a roster is changed by its postmaster, and the key is a secret of the Worker's.
+
 The page asks the reef again every ten seconds. If the reef cannot be reached, the page keeps what it last heard and says so at the top, until an answer comes.
 
 ## Pausing Kotako
 
-**Pause** puts Kotako to bed. Kotako finishes what Kotako is doing, goes home and sleeps. Nothing that costs money is started until Kotako is resumed: no turns, no reading, no making, no judging and no going over of the day.
+**Pause** puts Kotako to bed. Kotako finishes what Kotako is doing, goes home and sleeps. Nothing that costs money is started until Kotako is resumed: no turns, no reading, no making, no judging and no going over of the day. [The whale's calf](/docs/reef/the-calf#the-stand-in) goes by its stand-in until then.
 
 The world keeps its clock. Time passes on the reef while Kotako sleeps through it. A day whose last sleep goes by like this is [gone over](/docs/mind/memory) once Kotako is resumed.
 
@@ -106,7 +108,7 @@ bun run admin remove-gift 0b9f6c1e-52a7-4d0c-9e8b-3a1f5c7d2e4b
 
 | Command | What it does |
 | --- | --- |
-| `status` | How Kotako is doing: the loop, the money and what is under way, and how Kotako stands at X where it has an account |
+| `status` | How Kotako is doing: the loop, the money and what is under way, how Kotako stands at X where it has an account, and how its post is getting on where it has any |
 | `gifts` | The latest twenty gifts, whatever became of them, each with its ID. `--limit` asks for more, up to 100 |
 | `remove-gift <id>` | Takes a gift off the reef for good, and says what went |
 | `pause` | Puts Kotako to bed until resumed |

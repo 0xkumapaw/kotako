@@ -1,5 +1,7 @@
+import type { Calf } from "./calf.ts";
 import type { Creature } from "./creature.ts";
 import type { GiftOnMap } from "./gifts.ts";
+import type { Displayed, Home, Piece } from "./home.ts";
 import type { Said, WorldEvent } from "./world.ts";
 
 /**
@@ -29,8 +31,36 @@ export interface ViewerState {
    * things Kotako kept. A world from before there were gifts has none.
    */
   gifts?: GiftOnMap[];
+  /** Things Kotako has put out in the Den and the Wreck. */
+  display?: Displayed[];
+  /** How the Den is kept. */
+  home?: Home;
+  /**
+   * How many letters from other creatures are waiting in the hollow under
+   * the Mooring's block for Kotako to collect. A reef with no post office to
+   * write through has none.
+   */
+  letters?: number;
+  /** The two things on top in the chest, as a lid left open shows them. */
+  chest?: Pick<Piece, "id" | "width" | "height">[];
   /** Kotako's coin, on a reef that has one and has been able to read it. */
   coin?: CoinOnReef;
+  /** The whale's calf. A world from before it had a life of its own has none. */
+  calf?: CalfOnReef;
+}
+
+/**
+ * The whale's calf, for the viewer to follow as it follows Kotako: where it
+ * is and how it feels are worked out from the snapshot and the shared rules.
+ */
+export interface CalfOnReef {
+  calf: Calf;
+  /** What was on its mind on its latest turn. Null when it said nothing. */
+  thought: string | null;
+  /** What it sang on that turn, if anything. */
+  said: Said | null;
+  /** When that turn was, which tells one thought from the next. */
+  turnedAt: number;
 }
 
 /** One wallet that holds some of Kotako's coin. */

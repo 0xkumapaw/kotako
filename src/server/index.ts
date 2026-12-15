@@ -14,6 +14,8 @@ import {
 } from "./gift-routes.ts";
 import { guarded } from "./headers.ts";
 import { isTooMany, tooMany } from "./limits.ts";
+import { showKey } from "./mail-routes.ts";
+import { WELL_KNOWN } from "./post/roster.ts";
 import { keysFor } from "./turnstile.ts";
 import { lookIn, tellerFor } from "./watch.ts";
 import { finishSignIn } from "./x-routes.ts";
@@ -89,7 +91,12 @@ const answer = async (
         return notFound();
       }
 
-      return page(await kotako.readDiary(day === null ? null : Number(day)));
+      // It is Kotako's unless the calf's is asked for by name.
+      const who = url.searchParams.get("who") === "calf" ? "calf" : "kotako";
+
+      return page(
+        await kotako.readDiary(day === null ? null : Number(day), who)
+      );
     }
 
     case "/api/brain": {
@@ -176,6 +183,12 @@ const respond = async (request: Request, env: Env): Promise<Response> => {
       secret,
       async () => await findKotako(env)
     );
+  }
+
+  // The key a post office knows Kotako by. It is read from a setting, and
+  // the world is not asked for it.
+  if (url.pathname === WELL_KNOWN) {
+    return request.method === "GET" ? await showKey(env.MAIL_KEY) : notFound();
   }
 
   if (url.pathname.startsWith("/api/")) {

@@ -121,6 +121,16 @@ export const CUSHION_PIPING = hex("#FFD08A");
 export const CUSHION_UNDER = hex("#8A5A30");
 
 /**
+ * The weed Kotako weaves the soft things in the Den from, in each of the
+ * colours it can choose: the bed, the rug and the curtain. Its bands are
+ * woven with a cream one, which is the canvas.
+ */
+export const WEED_GREEN = hex("#4E9A57");
+export const WEED_RED = hex("#B5485A");
+export const WEED_BROWN = hex("#94703F");
+export const WEED_GOLD = hex("#D8B24A");
+
+/**
  * Kotako's skin: terracotta above, deeper towards the crown of the mantle,
  * and pale along the underside of each arm, where the suckers are.
  */

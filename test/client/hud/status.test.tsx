@@ -3,8 +3,6 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { Haze, Moon, Sun, ThermometerSun, Wind } from "lucide-react";
 
 import { Asleep, Doing, Time } from "../../../src/client/hud/status.tsx";
-import type { Activity } from "../../../src/world/activities.ts";
-import { HOUR, MINUTE } from "../../../src/world/clock.ts";
 import type { DayPhase } from "../../../src/world/clock.ts";
 import type { Weather } from "../../../src/world/weather.ts";
 import { draw, withPage } from "../page.ts";
@@ -14,25 +12,6 @@ withPage();
 
 /** Five past six in the morning by the reef's clock, which is UTC. */
 const NOW = Date.UTC(2026, 0, 15, 6, 5);
-
-/** A sleep with twenty minutes of it left. */
-const ASLEEP: Activity = {
-  endsAt: NOW + 20 * MINUTE,
-  kind: "sleeping",
-  placeId: "den",
-  startedAt: NOW - 10 * MINUTE,
-};
-
-/** A Kotako kept in bed until someone lets it up, with no morning set. */
-const KEPT_IN_BED: Activity = { ...ASLEEP, endsAt: null };
-
-const WALKING: Activity = {
-  endsAt: NOW + MINUTE,
-  kind: "walking",
-  placeId: "den",
-  route: ["den", "wreck"],
-  startedAt: NOW,
-};
 
 /** How many times that line has asked for the diary to be opened. */
 const diary = { opened: 0 };
@@ -87,30 +66,30 @@ describe("the first line of the caption", () => {
   });
 });
 
-describe("what Kotako is doing", () => {
+describe("what whoever the card is of is doing", () => {
   it("is said in plain words", async () => {
-    const within = await draw(<Doing activity={WALKING} />);
+    const within = await draw(<Doing text="Swimming to the Wreck" />);
 
     expect(within.textContent).toBe("Swimming to the Wreck");
   });
 });
 
-describe("its last line while Kotako is asleep", () => {
+describe("the card's last line while whoever it is of is asleep", () => {
   afterEach(() => {
     diary.opened = 0;
   });
 
-  it("is not there while Kotako is up", async () => {
+  it("is not there while they are up", async () => {
     const within = await draw(
-      <Asleep activity={WALKING} clockScale={1} now={NOW} onDiary={onDiary} />
+      <Asleep asleep={false} onDiary={onDiary} waking={null} />
     );
 
     expect(within.textContent).toBe("");
   });
 
-  it("says how long until Kotako wakes, and links to the day's diary", async () => {
+  it("says how long until they wake, and links to the day's diary", async () => {
     const within = await draw(
-      <Asleep activity={ASLEEP} clockScale={1} now={NOW} onDiary={onDiary} />
+      <Asleep asleep onDiary={onDiary} waking="Wakes in 20 minutes" />
     );
 
     const link = found(within.querySelector("a"));
@@ -120,19 +99,9 @@ describe("its last line while Kotako is asleep", () => {
     expect(link.getAttribute("href")).toBe("/diary");
   });
 
-  it("gives the wait in the visitor's own time where the reef's clock runs fast", async () => {
-    const long: Activity = { ...ASLEEP, endsAt: NOW + 8 * HOUR };
-
-    const within = await draw(
-      <Asleep activity={long} clockScale={24} now={NOW} onDiary={null} />
-    );
-
-    expect(within.textContent?.trim()).toBe("Wakes in 20 minutes.");
-  });
-
   it("opens the diary over the reef when its link is pressed, and goes nowhere", async () => {
     const within = await draw(
-      <Asleep activity={ASLEEP} clockScale={1} now={NOW} onDiary={onDiary} />
+      <Asleep asleep onDiary={onDiary} waking="Wakes in 20 minutes" />
     );
 
     const pressed = await click(found(within.querySelector("a")));
@@ -143,7 +112,7 @@ describe("its last line while Kotako is asleep", () => {
 
   it("leaves a click that asks for a new tab to the browser", async () => {
     const within = await draw(
-      <Asleep activity={ASLEEP} clockScale={1} now={NOW} onDiary={onDiary} />
+      <Asleep asleep onDiary={onDiary} waking="Wakes in 20 minutes" />
     );
 
     const pressed = await click(found(within.querySelector("a")), {
@@ -154,14 +123,9 @@ describe("its last line while Kotako is asleep", () => {
     expect(pressed.defaultPrevented).toBeFalsy();
   });
 
-  it("has the link alone for a Kotako with no waking to name", async () => {
+  it("has the link alone where there is no waking to name", async () => {
     const within = await draw(
-      <Asleep
-        activity={KEPT_IN_BED}
-        clockScale={1}
-        now={NOW}
-        onDiary={onDiary}
-      />
+      <Asleep asleep onDiary={onDiary} waking={null} />
     );
 
     expect(within.textContent).toBe("Read today’s diary");
@@ -169,7 +133,7 @@ describe("its last line while Kotako is asleep", () => {
 
   it("has the wait alone while the diary is open", async () => {
     const within = await draw(
-      <Asleep activity={ASLEEP} clockScale={1} now={NOW} onDiary={null} />
+      <Asleep asleep onDiary={null} waking="Wakes in 20 minutes" />
     );
 
     expect(within.textContent?.trim()).toBe("Wakes in 20 minutes.");
@@ -177,9 +141,7 @@ describe("its last line while Kotako is asleep", () => {
   });
 
   it("is not there with neither a waking to name nor a diary to open", async () => {
-    const within = await draw(
-      <Asleep activity={KEPT_IN_BED} clockScale={1} now={NOW} onDiary={null} />
-    );
+    const within = await draw(<Asleep asleep onDiary={null} waking={null} />);
 
     expect(within.textContent).toBe("");
   });

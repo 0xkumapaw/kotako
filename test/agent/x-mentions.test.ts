@@ -354,6 +354,53 @@ describe("what is written to Kotako on X", () => {
     expect(x.posted).toStrictEqual([]);
   });
 
+  it("still counts an author's share after a refusal, until the next day", async () => {
+    const x = pretendX();
+
+    const taken = await runInDurableObject(
+      env.CreatureAgent.getByName("mention-review-limit"),
+      async (agent: CreatureAgent, state) => {
+        await wakeOnX(agent, x, playing(), choosy([]));
+        const real = Date.UTC(2026, 11, 13, 12);
+        x.write({ from: SAM, id: "5001", text: "@kotako_world an advert" });
+        x.write({
+          from: SAM,
+          id: "5002",
+          text: "@kotako_world something foul",
+        });
+        x.write({
+          from: SAM,
+          id: "5003",
+          text: "@kotako_world another advert",
+        });
+        x.write({ from: SAM, id: "5004", text: "@kotako_world more foul" });
+        await read(agent, real);
+
+        // One at a time: only one is ever looked at at once.
+        await look(agent, real);
+        await look(agent, real);
+        await look(agent, real);
+        await look(agent, real);
+
+        x.write({ from: SAM, id: "5005", text: "@kotako_world hello!" });
+        await read(agent, real + MENTIONS_EVERY_MS);
+        x.write({ from: SAM, id: "5006", text: "@kotako_world morning!" });
+        await read(agent, real + REAL_DAY_MS);
+
+        return mentionsIn(state.storage.sql);
+      }
+    );
+
+    expect(taken.map((row) => row.why)).toStrictEqual([
+      "gone",
+      "unfit",
+      "gone",
+      "unfit",
+      "crowded",
+      null,
+    ]);
+  });
+
   it("takes four things a day from one person, and holds ten at once", async () => {
     const x = pretendX();
 
@@ -655,6 +702,84 @@ describe("what is written to Kotako on X", () => {
     expect(reads(x)).toHaveLength(1);
   });
 
+  it("counts repeat reads and stops when even the smallest page would exceed the day", async () => {
+    const x = pretendX();
+
+    const result = await runInDurableObject(
+      env.CreatureAgent.getByName("mention-last-page"),
+      async (agent: CreatureAgent, state) => {
+        const { sql } = state.storage;
+        await wakeOnX(agent, x, playing());
+        const real = Date.now();
+
+        for (let count = 0; count < MENTIONS_READ_PER_DAY - 6; count += 1) {
+          sql.exec(
+            `INSERT INTO x_mentions (id, real_at, status, why)
+             VALUES (?, ?, 'dropped', 'own')`,
+            String(7000 + count),
+            real
+          );
+        }
+
+        x.write({
+          at: real - REAL_HOUR_MS,
+          from: MO,
+          id: "4001",
+          text: "@kotako_world hello!",
+        });
+        agent.lookBackOnX(3);
+        await read(agent, real);
+        agent.lookBackOnX(3);
+        await read(agent, real);
+        const total = agent.readAdmin()?.x?.read;
+        const stopped = await read(agent, real + MENTIONS_EVERY_MS);
+        const tomorrow = await read(agent, real + REAL_DAY_MS);
+
+        return { stopped, tomorrow, total };
+      }
+    );
+
+    expect(result).toStrictEqual({
+      stopped: false,
+      tomorrow: true,
+      total: 196,
+    });
+    expect(reads(x).map((sent) => sent.query.max_results)).toStrictEqual([
+      "6",
+      "5",
+      "10",
+    ]);
+  });
+
+  it("counts but discards a page that comes back after sign-out", async () => {
+    const x = pretendX();
+
+    const after = await runInDurableObject(
+      env.CreatureAgent.getByName("mention-signed-out"),
+      async (agent: CreatureAgent, state) => {
+        await wakeOnX(agent, x, playing());
+        x.write({ from: SAM, id: "5001", text: "@kotako_world hello!" });
+        agent.useX(async (url, init) => {
+          const response = await x.ask(url, init);
+
+          if (url.includes("/mentions")) {
+            await agent.disconnectX();
+          }
+
+          return response;
+        });
+        await read(agent, Date.now());
+
+        return {
+          mentions: mentionsIn(state.storage.sql),
+          read: agent.readAdmin()?.x?.read,
+        };
+      }
+    );
+
+    expect(after).toStrictEqual({ mentions: [], read: 1 });
+  });
+
   it("notes the trouble when X cannot be asked, and loses nothing by it", async () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
     const x = pretendX();
@@ -823,13 +948,43 @@ describe("what was written to Kotako on X before it was signed in", () => {
 });
 
 describe("an answer of Kotako's on X", () => {
+  it("stays unsent if the writer has asked Kotako to stop since it was queued", async () => {
+    const x = pretendX();
+    const played = playing([{ text: "Hello.", to: "sam", type: "reply" }]);
+
+    const sent = await runInDurableObject(
+      env.CreatureAgent.getByName("answer-withdrawn"),
+      async (agent: CreatureAgent, state) => {
+        const morning = await wakeOnX(agent, x, played);
+        const real = Date.now();
+        x.write({ from: SAM, id: "5001", text: "@kotako_world hello!" });
+        await read(agent, real);
+        await look(agent, real);
+        await agent.beatAt(morning);
+        x.write({ from: SAM, id: "5002", text: "@kotako_world stop" });
+        await read(agent, real + MENTIONS_EVERY_MS);
+        agent.startPost();
+        await agent.whenX();
+
+        return postsIn(state.storage.sql);
+      }
+    );
+
+    expect(sent).toMatchObject([{ mention: "5001", status: "failed" }]);
+    expect(x.posted).toStrictEqual([]);
+  });
+
   it("goes to the one who wrote, once, as an answer to their post", async () => {
     const x = pretendX();
 
+    // Written as an answer on X is, with the name of the one it is to first.
     const reply = {
-      text: "Hello, Sam. The tide is out.",
+      text: "@Sam Is the tide out where you are?",
       type: "reply",
     } as const;
+
+    // X says who an answer is to by itself, so the name does not go out.
+    const sent = "Is the tide out where you are?";
 
     const played = playing([
       { ...reply, to: "@Sam" },
@@ -864,7 +1019,7 @@ describe("an answer of Kotako's on X", () => {
       { ok: false, reason: "Nothing from @sam is waiting for an answer." },
     ]);
     expect(x.posted).toStrictEqual([
-      { answers: "5001", id: "9001", text: reply.text },
+      { answers: "5001", id: "9001", text: sent },
     ]);
     expect(result.sent).toMatchObject([
       { handle: "sam", mention: "5001", post: "9001", status: "sent" },
@@ -874,7 +1029,7 @@ describe("an answer of Kotako's on X", () => {
       {
         kind: "posted",
         link: "https://x.com/i/status/9001",
-        text: `Kotako answered @sam on X: “${reply.text}”`,
+        text: `Kotako answered @sam on X: “${sent}”`,
       },
     ]);
   });

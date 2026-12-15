@@ -170,6 +170,16 @@ describe("checking a reading", () => {
     expect(fit?.title).toBe("What lives in a tide pool");
   });
 
+  it("checks the site name shown in the diary too", async () => {
+    const fit =
+      reading &&
+      (await fitReading(reading, (text) =>
+        Promise.resolve(!text.includes("example.org"))
+      ));
+
+    expect(fit).toBeNull();
+  });
+
   it("keeps none of one whose words are not fit", async () => {
     const fit =
       reading &&

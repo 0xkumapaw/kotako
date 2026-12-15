@@ -2,6 +2,10 @@ import type { Activity } from "./activities.ts";
 import type { Creature } from "./creature.ts";
 import { advanceCreature } from "./creature.ts";
 import { describeDone, describeSeen } from "./describe.ts";
+import type { Familiar } from "./familiarity.ts";
+import { familiarWith, notice } from "./familiarity.ts";
+import { FIRST_HOME } from "./home.ts";
+import type { Displayed, Home } from "./home.ts";
 import type { LandmarkId } from "./landmarks.ts";
 
 /**
@@ -14,6 +18,12 @@ export interface World {
    * a wander takes in.
    */
   seed: number;
+  /** The things Kotako has put out, at most one in each spot. */
+  display: Displayed[];
+  /** How the Den is kept. */
+  home: Home;
+  /** A look through the chest made on the turn before, never sent to visitors. */
+  search: string | null;
   creature: Creature;
   /** When each thing with a cooldown may next be done, by key. */
   cooldowns: Record<string, number>;
@@ -29,6 +39,8 @@ export interface World {
   found: LandmarkId[];
   /** The day, by the clock, that Kotako last came across one. Null before the first. */
   foundOn: number | null;
+  /** Where Kotako has been and what was there. */
+  familiar: Familiar;
 }
 
 /** What a world has that one saved before there were landmarks does not. */
@@ -43,12 +55,17 @@ export interface Said {
 }
 
 export type WorldEventKind =
+  | "arranged"
   | "arrived"
+  | "calf"
   | "finished"
   | "fish"
   | "gift"
   | "happened"
+  | "heard"
+  | "letter"
   | "made"
+  | "mailed"
   | "mention"
   | "posted"
   | "read"
@@ -64,8 +81,9 @@ export interface WorldEvent {
   text: string;
   /**
    * The page it is about, for something Kotako read on the web, the page of
-   * this site that shows it, for something Kotako made, or the post itself,
-   * for something Kotako wrote on X.
+   * this site that shows it, for something Kotako made, the post itself, for
+   * something Kotako wrote on X, or the thread at the post office, for a
+   * letter to Kotako or from Kotako.
    */
   link?: string;
   /**
@@ -85,6 +103,10 @@ const STARTING_NEED = 0.8;
 
 export const createWorld = (seed: number, at: number): World => ({
   cooldowns: {},
+  display: [],
+  familiar: familiarWith(["den"]),
+  home: FIRST_HOME,
+  search: null,
   creature: {
     activity: { endsAt: null, kind: "idle", placeId: "den", startedAt: at },
     at,
@@ -127,8 +149,14 @@ export const advanceWorld = (world: World, to: number): AdvancedWorld => {
   );
 
   const events: WorldEvent[] = [];
+  let { familiar } = world;
+  const home = { ...world.home };
 
   for (const activity of finished) {
+    if (activity.kind === "nap" || activity.kind === "sleeping") {
+      home.rests += 1;
+    }
+
     const text = describeDone(activity);
 
     if (text !== null && activity.endsAt !== null) {
@@ -138,10 +166,19 @@ export const advanceWorld = (world: World, to: number): AdvancedWorld => {
         text,
       };
 
-      const aside = describeSeen(activity, world.seed);
-      events.push(aside === null ? event : { ...event, aside });
+      const noticed = notice(familiar, activity, world.seed);
+      ({ familiar } = noticed);
+
+      const aside = [
+        describeSeen(activity, world.seed, world.display, home),
+        noticed.aside,
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      events.push(aside === "" ? event : { ...event, aside });
     }
   }
 
-  return { events, world: { ...world, creature } };
+  return { events, world: { ...world, creature, familiar, home } };
 };

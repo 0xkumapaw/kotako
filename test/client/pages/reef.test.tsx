@@ -13,11 +13,17 @@ import { act } from "react";
 import { PANEL_COVERS } from "../../../src/client/hud/use-beside.ts";
 import type {
   Reef as IslandPage,
+  followedOn as FollowedOn,
   lineInWater as LineInWater,
 } from "../../../src/client/pages/reef.tsx";
 import { PANELS, hrefFor } from "../../../src/client/routes.ts";
 import type { PanelId } from "../../../src/client/routes.ts";
 import { SITE } from "../../../src/client/shell.tsx";
+import {
+  CALF_SLEEP_MS,
+  createCalf,
+  describeCalfDoing,
+} from "../../../src/world/calf.ts";
 import { MINUTE, formatClock } from "../../../src/world/clock.ts";
 import { advanceCreature } from "../../../src/world/creature.ts";
 import {
@@ -83,6 +89,7 @@ const COIN: CoinOnReef = {
 /** The reef's page, which is loaded once the stand-ins are there. */
 let Reef: typeof IslandPage;
 let lineInWater: typeof LineInWater;
+let followedOn: typeof FollowedOn;
 
 /** The world most of the tests show: Kotako pottering about at home. */
 const world = worldAt(MORNING);
@@ -94,6 +101,21 @@ const asleep = doing(world, {
   placeId: "den",
   startedAt: MORNING - 10 * MINUTE,
 });
+
+/** The same reef with the whale's calf on it, idling at its mother's side. */
+const withCalf: ViewerState = {
+  ...world,
+  calf: {
+    calf: createCalf(MORNING),
+    said: null,
+    thought: null,
+    turnedAt: MORNING,
+  },
+};
+
+/** The two names at the head of the card, to follow one or the other by. */
+const FOLLOW_UMI = 'button[aria-label="Follow Umi"]';
+const FOLLOW_KOTAKO = 'button[aria-label="Follow Kotako"]';
 
 /** No page beside the reef can be had: each says so in place of itself. */
 const outOfReach = (): Response => new Response(null, { status: 503 });
@@ -186,7 +208,8 @@ withPage();
 withPress();
 
 beforeAll(async () => {
-  ({ Reef, lineInWater } = await import("../../../src/client/pages/reef.tsx"));
+  ({ Reef, followedOn, lineInWater } =
+    await import("../../../src/client/pages/reef.tsx"));
 });
 
 beforeEach(() => {
@@ -412,6 +435,128 @@ describe("the reef with Kotako on it", () => {
     await visit(before);
 
     expect(seek(`${MENU} a[aria-label="Gifts"]`)).not.toBeNull();
+  });
+});
+
+describe("the reef with the whale's calf on it", () => {
+  beforeEach(beenBefore);
+
+  it("has only Kotako's name on the card of a reef that has sent no calf", async () => {
+    await visit(world);
+
+    expect(seek(FOLLOW_UMI)).toBeNull();
+    expect(scene().follows).toBe("kotako");
+    expect(followedOn(world, "calf")).toBe("kotako");
+    expect(followedOn(null, "calf")).toBe("kotako");
+    expect(followedOn(withCalf, "calf")).toBe("calf");
+  });
+
+  it("follows Kotako until the calf's name is pressed, and Kotako again when Kotako's is", async () => {
+    await visit(withCalf);
+    const first = scene().follows;
+    await press(find(FOLLOW_UMI));
+    const then = scene().follows;
+    const card = wordsOf(find('section[aria-label="How Umi is"]'));
+    await press(find(FOLLOW_KOTAKO));
+
+    expect([first, then, scene().follows]).toStrictEqual([
+      "kotako",
+      "calf",
+      "kotako",
+    ]);
+    expect(card).toStartWith(
+      `KotakoUmi${describeCalfDoing(createCalf(MORNING).doing)}`
+    );
+    expect(seek('section[aria-label="How Kotako is"]')).not.toBeNull();
+  });
+
+  it("has a bar for each of the calf's needs and feelings on its card", async () => {
+    await visit(withCalf);
+    await press(find(FOLLOW_UMI));
+
+    expect(
+      document.querySelectorAll('ul[aria-label="Needs"] meter')
+    ).toHaveLength(5);
+    expect(
+      document.querySelectorAll('ul[aria-label="Feelings"] meter')
+    ).toHaveLength(2);
+  });
+
+  it("holds up what the calf thinks and what it sang while it is followed, and Kotako's while Kotako is", async () => {
+    await visit({
+      ...withCalf,
+      calf: {
+        calf: createCalf(MORNING),
+        said: { at: MORNING, text: "A test song." },
+        thought: "A test thought of the calf's.",
+        turnedAt: MORNING,
+      },
+      thought: "A test thought.",
+    });
+
+    const kotakos = await bubblesOver();
+    await press(find(FOLLOW_UMI));
+    const over = await draw(scene().overhead);
+    const [, sung] = over.querySelectorAll("blockquote");
+
+    expect(kotakos).toStrictEqual(["A test thought."]);
+    expect(await bubblesOver()).toStrictEqual([
+      "A test thought of the calf's.",
+      "“A test song.”",
+    ]);
+    expect(sung?.className).toContain("italic");
+  });
+
+  it("makes no postcard of a line of the calf's", async () => {
+    await visit({
+      ...withCalf,
+      calf: {
+        calf: createCalf(MORNING),
+        said: null,
+        thought: "A test thought of the calf's.",
+        turnedAt: MORNING,
+      },
+      thought: "A test thought.",
+    });
+
+    const kotakos = seek(CARD_KEY);
+    await press(find(FOLLOW_UMI));
+
+    expect(kotakos).not.toBeNull();
+    expect(seek(CARD_KEY)).toBeNull();
+  });
+
+  it("says when a sleeping calf wakes, and opens the diary at the calf's", async () => {
+    const calf = createCalf(MORNING);
+
+    await visit({
+      ...withCalf,
+      calf: {
+        calf: {
+          ...calf,
+          doing: {
+            endsAt: MORNING + CALF_SLEEP_MS,
+            kind: "sleeping",
+            startedAt: MORNING,
+            water: "mother",
+          },
+        },
+        said: null,
+        thought: null,
+        turnedAt: MORNING,
+      },
+    });
+
+    await press(find(FOLLOW_UMI));
+    const slip = seek("p", "Wakes in 60 minutes. Read today’s diary");
+    await press(find("a", "Read today’s diary"));
+    await settle();
+
+    expect(slip).not.toBeNull();
+    expect(wordsOf(find(`${PAGE} h2`))).toBe("Diary");
+    expect(asked.map((request) => new URL(request.url).search)).toContain(
+      "?who=calf"
+    );
   });
 });
 
@@ -780,5 +925,42 @@ describe("being a fish on the reef", () => {
 
     expect(riding).toBeTruthy();
     expect(scene().visitors?.riding).toBeFalsy();
+  });
+});
+
+describe("looking round a room", () => {
+  beforeEach(beenBefore);
+
+  it("opens a thing chosen in the picture on the gallery's page, and keeps it open for the next", async () => {
+    await visit(world);
+    await act(() => {
+      scene().onPiece?.(5);
+    });
+
+    expect(wordsOf(find(`${PAGE} h2`))).toBe("Gallery");
+    expect(location.pathname).toBe("/gallery");
+    const before = history.length;
+    await act(() => {
+      scene().onPiece?.(6);
+    });
+
+    expect(location.pathname).toBe("/gallery");
+    expect(history.length).toBe(before);
+  });
+
+  it("goes round the Den from the gallery, with Kotako's card put away, and back to Kotako", async () => {
+    await visit(world, "gallery");
+    await press(find("button", "Look round the Den"));
+
+    expect(scene().room).toBe("den");
+    expect(scene().activePlace).toBe("den");
+    expect(scene().overhead).toBeNull();
+    expect(seek(PAGE)).toBeNull();
+    expect(seek('section[aria-label="How Kotako is"]')).toBeNull();
+    await press(find("button", "The Den · Back to Kotako"));
+
+    expect(scene().room).toBeNull();
+    expect(seek("button", "The Den · Back to Kotako")).toBeNull();
+    expect(seek('section[aria-label="How Kotako is"]')).not.toBeNull();
   });
 });

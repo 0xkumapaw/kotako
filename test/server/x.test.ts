@@ -60,6 +60,7 @@ describe("the settings for X", () => {
       account: null,
       askedAt: 0,
       backTo: null,
+      reads: null,
       signingIn: null,
       sinceId: null,
       tokens: null,
@@ -137,6 +138,16 @@ describe("a post that names Kotako", () => {
     expect(sift(linked, ME)).toMatchObject({
       take: true,
       text: "fish & chips <3 >",
+    });
+  });
+
+  it("removes addresses and codes from the visible words", () => {
+    const text =
+      "@kotako_world hello sea.\u200Bexample abc123abc123\u200Babc123abc123 there";
+
+    expect(sift(post(text), ME)).toMatchObject({
+      take: true,
+      text: "hello there",
     });
   });
 

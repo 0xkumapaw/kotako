@@ -1,6 +1,7 @@
 import type { Point } from "../../world/map.ts";
 import { PLACES, PLACE_IDS, TRACK_LINES } from "../../world/map.ts";
 import { hashUnit } from "../../world/random.ts";
+import { isBare } from "./den.ts";
 import { coveShare, heightAt, inlandOf } from "./ground.ts";
 import type { Ground } from "./ground.ts";
 import { METRES_PER_UNIT, toGround } from "./island.ts";
@@ -110,8 +111,14 @@ const aboutPlaces = (): Paver[] => {
   return pavers;
 };
 
-/** Every paving stone on the island: those on the tracks, then the places'. */
-export const PAVING: readonly Paver[] = [...alongTracks(), ...aboutPlaces()];
+/**
+ * Every paving stone on the reef: those on the tracks, then the places'. The
+ * sand is left bare under the rug in the Den and on the way up to it.
+ */
+export const PAVING: readonly Paver[] = [
+  ...alongTracks(),
+  ...aboutPlaces(),
+].filter(({ at }) => !isBare(at));
 
 /** Lays the paving on the ground. */
 export const pave = (site: Site): void => {

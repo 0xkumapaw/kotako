@@ -262,6 +262,19 @@ const aheadOf = ({ at, facing }: Stand, metres: number): Point => {
  */
 export const CRACKING_ROCK_AT: Point = aheadOf(EAT_SPOT, NOSE_DOWN);
 
+/**
+ * Where the whale's calf hangs about when it is down at the Drop-off: over
+ * the slope to the east of the top of the reef, which is the way Kotako
+ * looks to stare into the deep.
+ */
+export const CALF_AT: Point = { x: 621, y: 112 };
+
+/**
+ * Where Kotako writes to the calf from: the edge it stares into the deep
+ * from, turned to the calf, which is near enough to read a line of ink.
+ */
+export const CALF_SPOT: Stand = { at: { x: 594, y: 114 }, facing: CALF_AT };
+
 /** The spot each thing Kotako does happens at, where it is not the place. */
 export const SPOTS: Readonly<Partial<Record<ActivityKind, Stand>>> = {
   browsing: {
@@ -281,6 +294,7 @@ export const SPOTS: Readonly<Partial<Record<ActivityKind, Stand>>> = {
   play: { at: { x: 300, y: 590 }, facing: { x: 300, y: 700 } },
   sleeping: BED_SPOT,
   tinker: SHED_SPOT,
+  with_calf: CALF_SPOT,
 };
 
 /**

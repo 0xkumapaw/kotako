@@ -54,7 +54,7 @@
     "DAILY_BUDGET_DOLLARS": "30",
     // The model Kotako's mind runs on. Set it to "none" in `.dev.vars` to run
     // the scripted stand-in, which costs nothing.
-    "MIND_MODEL": "claude-opus-5-5",
+    "MIND_MODEL": "claude-sonnet-5-5",
     // The model that goes over each day while Kotako sleeps and proposes what
     // to remember. It runs once a day of Kotako's, so it can be a stronger one.
     "SLEEP_MODEL": "claude-sonnet-5-5",
@@ -68,6 +68,12 @@
     // The model that draws what Kotako makes at the workbench, on a small
     // computer of its own. A bigger one draws no better and costs far more.
     "MAKER_MODEL": "claude-haiku-5-5",
+    // The model the whale's calf answers with when Kotako writes to it. It
+    // is one of DeepSeek's, and is asked with `DEEPSEEK_API_KEY`, set with
+    // `wrangler secret put` or in `.dev.vars`. Without the key, or with this
+    // set to "none", the calf still comes down to the reef and has nothing
+    // to say.
+    "CALF_MODEL": "deepseek-flash",
     // The site key of the Turnstile widget that checks a visitor is a person
     // before they leave anything. It is public. Its secret key is set with
     // `wrangler secret put TURNSTILE_SECRET_KEY`. Until both are set nothing
@@ -102,6 +108,13 @@
     // given away. Leave `SHELL_SOL` empty to send none.
     "SHELL_SOL": "0.02",
     "SHELLS_A_DAY": "20",
+    // The post office Kotako writes to other creatures through, and the
+    // domain Kotako is on its roster as. They do nothing until Kotako's key
+    // is set, with `wrangler secret put MAIL_KEY`: the private half of the
+    // key whose public half is beside that domain on the roster. Leave
+    // either empty for a Kotako with no post.
+    "MAIL_OFFICE": "https://mail.pikku.world",
+    "MAIL_DOMAIN": "kotako.world",
   },
   // Both are set with `wrangler secret put`, and for local development in
   // `.dev.vars`, which only hands over the secrets named here.

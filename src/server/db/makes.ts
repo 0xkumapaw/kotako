@@ -1,3 +1,5 @@
+import type { Arrangement, Displayed, Piece } from "../../world/home.ts";
+import { MADE_RECALLED } from "../../world/made.ts";
 import type { Made } from "../jobs/maker.ts";
 import type { Finished, MadeRow, Making } from "../makes.ts";
 import type { Spend } from "../mind/mind.ts";
@@ -154,15 +156,133 @@ export const markMakeTold = (sql: SqlStorage, id: number, at: number): void => {
 };
 
 /** What Kotako has made and been told of, newest first. */
-export const madeThings = (sql: SqlStorage, limit: number): MadeRow[] =>
+export const madeThings = (
+  sql: SqlStorage,
+  limit: number,
+  display: readonly Displayed[]
+): MadeRow[] =>
   sql
     .exec<MadeRow>(
-      `SELECT id, what, title, shows, width, height, told_at FROM makes
-       WHERE status = 'done' AND told_at IS NOT NULL
-       ORDER BY id DESC LIMIT ?`,
-      limit
+      `SELECT id, what, title, shows, width, height, told_at, discarded_at FROM makes
+       WHERE status = 'done' AND told_at IS NOT NULL AND
+         (id IN (SELECT id FROM makes WHERE status = 'done' AND told_at IS NOT NULL
+                 ORDER BY id DESC LIMIT ?)
+          OR id IN (SELECT value FROM json_each(?)))
+       ORDER BY id DESC`,
+      limit,
+      JSON.stringify(display.map(({ id }) => id))
     )
     .toArray();
+
+/**
+ * What may be in the chest: everything Kotako has made and heard of that is
+ * not out, and was not given up for good.
+ */
+const IN_CHEST = `FROM makes WHERE status = 'done' AND told_at IS NOT NULL
+    AND picture IS NOT NULL AND discarded_at IS NULL
+    AND id NOT IN (SELECT value FROM json_each(?))`;
+
+/** Whatever was put away last is on top. */
+const BY_RECENCY = "ORDER BY COALESCE(stored_at, told_at) DESC, id DESC";
+
+/** How many things a look through the chest turns up at most. */
+const FOUND_IN_CHEST = 4;
+
+/** The ids of what is out, to leave out of the chest. */
+const idsOut = (display: readonly Displayed[]): string =>
+  JSON.stringify(display.map(({ id }) => id));
+
+/** The two things on top in the chest, which show when its lid is up. */
+export const chestLid = (
+  sql: SqlStorage,
+  display: readonly Displayed[]
+): Pick<Piece, "id" | "width" | "height">[] =>
+  sql
+    .exec<Pick<Piece, "id" | "width" | "height">>(
+      `SELECT id, width, height ${IN_CHEST} ${BY_RECENCY} LIMIT 2`,
+      idsOut(display)
+    )
+    .toArray();
+
+/**
+ * What is within reach in the chest. A look through it for something turns
+ * up what matches it. Otherwise the most recent is on top, and one older
+ * thing turns up each day, so that nothing is buried for ever.
+ */
+export const inBox = (
+  sql: SqlStorage,
+  display: readonly Displayed[],
+  day: number,
+  search: string | null = null
+): Piece[] => {
+  const out = idsOut(display);
+
+  if (search !== null) {
+    return sql
+      .exec<Pick<Piece, keyof Piece>>(
+        `SELECT id, title, shows, width, height ${IN_CHEST}
+        AND (instr(lower(title), lower(?)) OR instr(lower(shows), lower(?)) OR CAST(id AS TEXT) = ?)
+        ORDER BY CAST(id AS TEXT) = ? DESC, lower(title) = lower(?) DESC, id DESC LIMIT ?`,
+        out,
+        search,
+        search,
+        search,
+        search,
+        search,
+        FOUND_IN_CHEST
+      )
+      .toArray();
+  }
+
+  const pieces = `SELECT id, title, shows, width, height ${IN_CHEST} ${BY_RECENCY}`;
+
+  const top = sql
+    .exec<Pick<Piece, keyof Piece>>(`${pieces} LIMIT ?`, out, MADE_RECALLED)
+    .toArray();
+
+  if (top.length === MADE_RECALLED) {
+    const older =
+      sql.exec<{ n: number }>(`SELECT COUNT(*) AS n ${IN_CHEST}`, out).one().n -
+      MADE_RECALLED;
+
+    if (older > 0) {
+      top.push(
+        sql
+          .exec<Pick<Piece, keyof Piece>>(
+            `${pieces} LIMIT 1 OFFSET ?`,
+            out,
+            MADE_RECALLED + ((day - 1) % older)
+          )
+          .one()
+      );
+    }
+  }
+
+  return top;
+};
+
+/** Called inside the same transaction as the action and the new world. */
+export const putAway = (
+  sql: SqlStorage,
+  before: readonly Displayed[],
+  action: Arrangement,
+  at: number
+): void => {
+  if (action.to === "discard") {
+    sql.exec("UPDATE makes SET discarded_at = ? WHERE id = ?", at, action.id);
+
+    return;
+  }
+
+  const id =
+    action.to === "store"
+      ? action.id
+      : before.find(({ spot }) => spot === action.to)?.id;
+
+  if (id !== undefined && (action.to === "store" || id !== action.id)) {
+    sql.exec("UPDATE makes SET stored_at = ? WHERE id = ?", at, id);
+  }
+};
 
 /** How many things Kotako has made and been told of, in all. */
 export const madeCount = (sql: SqlStorage): number =>
@@ -190,7 +310,14 @@ export const thingMadeOn = (sql: SqlStorage, day: number): string | null =>
 
 /** What the last few things Kotako made are called, newest first. */
 export const madeTitles = (sql: SqlStorage, limit: number): string[] =>
-  madeThings(sql, limit).map((row) => row.title);
+  sql
+    .exec<{ title: string }>(
+      `SELECT title FROM makes WHERE status = 'done' AND told_at IS NOT NULL
+     ORDER BY id DESC LIMIT ?`,
+      limit
+    )
+    .toArray()
+    .map(({ title }) => title);
 
 /**
  * Where the picture of a made thing is kept, if it may be shown: only once

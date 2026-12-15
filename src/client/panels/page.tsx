@@ -1,9 +1,20 @@
 import type { ReactNode } from "react";
 
+import type { Resident } from "../../world/pages.ts";
+import type { CoinOnReef } from "../../world/viewer.ts";
+
 /**
  * What a page beside the reef is set in. The name at its top is in the
  * panel that holds it. Everything here goes down the page under that.
  */
+
+/** What every page is handed by the reef, to use or not. */
+export interface PageProps {
+  /** What the reef has read of its coin, or null if it has none. */
+  coin: CoinOnReef | null;
+  /** Whom the reef is following: Kotako, or the whale's calf. */
+  who: Resident;
+}
 
 /** The size of the words down a page. */
 export const LINE = "text-base/7 text-pretty sm:text-[0.9375rem]/[1.375rem]";

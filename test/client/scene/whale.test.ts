@@ -3,8 +3,10 @@ import { describe, expect, it } from "bun:test";
 import { BufferAttribute, MeshLambertMaterial } from "three";
 
 import { heightAt } from "../../../src/client/scene/ground.ts";
-import { toMap } from "../../../src/client/scene/island.ts";
+import { toGround, toMap } from "../../../src/client/scene/island.ts";
 import type { Vec } from "../../../src/client/scene/kit.ts";
+import { CALF_SPOT } from "../../../src/client/scene/layout.ts";
+import { turnBetween } from "../../../src/client/scene/maths.ts";
 import {
   CATCHLIGHT,
   EYE,
@@ -17,16 +19,23 @@ import {
 } from "../../../src/client/scene/palette.ts";
 import type { Rgb } from "../../../src/client/scene/palette.ts";
 import {
+  AT_MOTHER,
   CALF_LONG,
   WHALES,
   WHALE_LONG,
   WHALE_ROUND,
+  calfDown,
+  calfHeard,
+  calfPoseAt,
   createWhales,
   place,
   whaleAt,
   whaleForm,
 } from "../../../src/client/scene/whale.ts";
-import type { Whale } from "../../../src/client/scene/whale.ts";
+import type { CalfPose, Whale } from "../../../src/client/scene/whale.ts";
+import type { CalfKind, WaterId } from "../../../src/world/calf.ts";
+import { createCalf } from "../../../src/world/calf.ts";
+import { SECOND } from "../../../src/world/clock.ts";
 
 /** How often the whale is looked at through one round of the reef, in seconds. */
 const EVERY = 0.5;
@@ -598,5 +607,173 @@ describe("the whale as it is drawn", () => {
     expect(told()).toBe(before + 2);
     expect(spanOf(lengths)[0]).toBeGreaterThan(1 - ROUNDING);
     expect(spanOf(lengths)[1]).toBeLessThan(1 + ROUNDING);
+  });
+});
+
+/** The calf settled in a water, at something. */
+const settled = (water: WaterId, kind: CalfKind = "idle"): CalfPose => ({
+  along: 1,
+  from: water,
+  kind,
+  to: water,
+});
+
+/** The calf part of the way from one water to another. */
+const swimming = (from: WaterId, to: WaterId, along: number): CalfPose => ({
+  along,
+  from,
+  kind: "swimming",
+  to,
+});
+
+describe("where the calf is drawn", () => {
+  it("is at its mother's side where no calf was sent, and where the calf that was is", () => {
+    const at = 1_000_000;
+    const calf = createCalf(at);
+
+    const leaving = {
+      calf: {
+        ...calf,
+        doing: {
+          endsAt: at + 80 * SECOND,
+          kind: "swimming",
+          startedAt: at,
+          to: "edge",
+          water: "mother",
+        },
+      },
+    } as const;
+
+    expect(calfPoseAt(undefined, at)).toBe(AT_MOTHER);
+    expect(calfPoseAt({ calf }, at + SECOND)).toStrictEqual(AT_MOTHER);
+    expect(calfPoseAt(leaving, at + 20 * SECOND)).toStrictEqual(
+      swimming("mother", "edge", 0.25)
+    );
+    expect(calfPoseAt(leaving, at + 90 * SECOND)).toStrictEqual(
+      settled("edge")
+    );
+  });
+
+  it("is heard as well as it is down at the edge, and wherever it is while it is followed", () => {
+    const coming = calfDown(swimming("mother", "edge", 0.5));
+
+    expect(calfDown(settled("edge"))).toBe(1);
+    expect(calfDown(settled("deep"))).toBe(0);
+    expect(coming).toBeCloseTo(0.5, 10);
+    expect(calfDown(swimming("edge", "deep", 0.5))).toBeCloseTo(0.5, 10);
+    expect([
+      calfHeard(settled("deep"), true),
+      calfHeard(settled("deep"), false),
+    ]).toStrictEqual([1, 0]);
+  });
+
+  it("hangs about over the slope beside the top of the reef, turned to where Kotako writes from", () => {
+    const reader = toGround(CALF_SPOT.at);
+
+    for (const seconds of MOMENTS) {
+      const calf = whaleAt("calf", seconds, seconds, settled("edge"));
+      const off = overGround(calf.at, [reader.x, 0, reader.z]);
+
+      // Near enough to read a line of ink, and not on top of Kotako.
+      expect(off).toBeGreaterThan(CALF_LONG);
+      expect(off).toBeLessThan(CALF_LONG * 1.5);
+
+      // A little above Kotako, and well clear of the slope under it.
+      expect(calf.at[1]).toBeGreaterThan(heightAt(CALF_SPOT.at) + 0.5);
+      expect(
+        calf.at[1] - heightAt(toMap(calf.at[0], calf.at[2]))
+      ).toBeGreaterThan(1.5);
+
+      // Its nose is towards Kotako, give or take a look about.
+      const towards = Math.atan2(reader.z - calf.at[2], reader.x - calf.at[0]);
+
+      expect(Math.abs(turnBetween(calf.heading, towards))).toBeLessThan(0.5);
+    }
+  });
+
+  it("goes round high over the reef at the top of the water, and rolls over when it plays", () => {
+    const heights: number[] = [];
+    const clear: number[] = [];
+
+    for (const seconds of MOMENTS) {
+      const calf = whaleAt("calf", seconds, seconds, settled("surface"));
+      heights.push(calf.at[1]);
+      clear.push(calf.at[1] - heightAt(toMap(calf.at[0], calf.at[2])));
+    }
+
+    const idle = whaleAt("calf", 40, 40, settled("surface"));
+    const playing = whaleAt("calf", 40, 40, settled("surface", "play"));
+
+    expect(spanOf(heights)[0]).toBeGreaterThan(14);
+    expect(spanOf(clear)[0]).toBeGreaterThan(6);
+    expect(playing.roll).toBeGreaterThan(idle.roll + 6);
+    expect(overGround(playing.at, idle.at)).toBe(0);
+  });
+
+  it("goes round out over the sand past the reef in the deep, and down and up on a dive", () => {
+    const clear: number[] = [];
+    const dives: number[] = [];
+
+    for (const seconds of MOMENTS) {
+      const idle = whaleAt("calf", seconds, seconds, settled("deep"));
+      const diving = whaleAt("calf", seconds, seconds, settled("deep", "dive"));
+      const floor = heightAt(toMap(diving.at[0], diving.at[2]));
+      clear.push(diving.at[1] - floor);
+      dives.push(idle.at[1] - diving.at[1]);
+
+      // Well below the top of the reef, which is the deep there is.
+      expect(idle.at[1]).toBeLessThan(1);
+    }
+
+    // Its belly never touches the sand, and a dive takes it a good way down.
+    expect(spanOf(clear)[0]).toBeGreaterThan(CALF_LONG * 0.2);
+    expect(spanOf(dives)[0]).toBeCloseTo(0, 5);
+    expect(spanOf(dives)[1]).toBeGreaterThan(2);
+  });
+
+  it("is part of the way there on a swim, nose first, and its tail never skips a beat", () => {
+    const up = whaleAt("calf", 40, 40);
+    const half = whaleAt("calf", 40, 40, swimming("mother", "deep", 0.5));
+    const down = whaleAt("calf", 40, 40, settled("deep"));
+    const start = whaleAt("calf", 40, 40, swimming("mother", "deep", 0));
+
+    const towards = Math.atan2(down.at[2] - up.at[2], down.at[0] - up.at[0]);
+
+    expect(between(half.at, up.at)).toBeCloseTo(between(half.at, down.at));
+    expect(turnBetween(half.heading, towards)).toBeCloseTo(0, 10);
+    // It is going down, so its nose is down.
+    expect(half.pitch).toBeLessThan(-0.05);
+    expect(half.stroke).toBe(up.stroke);
+    expect(between(start.at, up.at)).toBeCloseTo(0, 10);
+  });
+
+  it("leaves its mother on her round, whatever the calf does", () => {
+    expect(whaleAt("mother", 40, 40, settled("edge"))).toStrictEqual(
+      whaleAt("mother", 40)
+    );
+  });
+
+  it("is moved in the mesh when it is told where the calf is, and says where it drew it", () => {
+    const whales = createWhales(new MeshLambertMaterial());
+    const places = whales.mesh.geometry.getAttribute("position");
+    const corners = whaleForm().positions.length / 3;
+
+    const calfHigh = (): number => {
+      let high = 0;
+
+      for (let corner = 0; corner < corners; corner += 1) {
+        high += places.getY(corners + corner);
+      }
+
+      return high / corners;
+    };
+
+    const beside = whales.update(7, 10);
+    const up = calfHigh();
+    const down = whales.update(7, 10, settled("edge"));
+
+    expect(calfHigh()).toBeGreaterThan(up + 0.5);
+    expect(beside).toStrictEqual(whaleAt("calf", 36_000, 7));
+    expect(down).toStrictEqual(whaleAt("calf", 36_000, 7, settled("edge")));
   });
 });

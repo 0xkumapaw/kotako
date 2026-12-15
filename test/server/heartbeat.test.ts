@@ -285,6 +285,28 @@ describe("heartbeat", () => {
     expect(recovered.loop.failures).toBe(0);
   });
 
+  it("counts the wait from when the turn failed, not from when it began", async () => {
+    const { world, loop } = fresh();
+
+    const broken: Mind = {
+      moderate: trustWords,
+      takeTurn: () => Promise.reject(new Error("The mind is unreachable.")),
+    };
+
+    // The turn was 25 seconds in failing, which is longer than the wait.
+    const later = await beat(world, loop, broken, START, {
+      now: () => START + 25 * SECOND,
+    });
+
+    // A clock that is behind the heartbeat's own moment is not gone by.
+    const earlier = await beat(world, loop, broken, START, {
+      now: () => START - MINUTE,
+    });
+
+    expect(later.loop.nextBeatAt - START).toBe(30 * SECOND);
+    expect(earlier.loop.nextBeatAt - START).toBe(5 * SECOND);
+  });
+
   it("never waits more than ten minutes after a failure", async () => {
     const { world, loop } = fresh();
 
@@ -556,6 +578,21 @@ describe("news that comes while Kotako is in the middle of something", () => {
     expect(next.loop.inbox).toHaveLength(0);
   });
 
+  it("cuts a sit short for a letter Kotako has taken out from under the Mooring's block", async () => {
+    const letter: WorldEvent = {
+      ...gift,
+      kind: "letter",
+      text: "Kotako found a letter from Moss in the hollow under the Mooring's block.",
+    };
+
+    const sitting = await midway({ minutes: 10, type: "wait" }, letter);
+    const { mind, seen } = scripted([{ place: "clams", type: "go_to" }]);
+    const next = await beat(sitting.world, sitting.loop, mind, SOON);
+
+    expect(seen[0]?.news).toStrictEqual([letter]);
+    expect(next.turn).toMatchObject({ accepted: true, action: "go_to clams" });
+  });
+
   it("leaves anything else to be finished first", async () => {
     const walking = await midway({ place: "clams", type: "go_to" }, gift);
     const { mind, seen } = scripted([]);
@@ -680,6 +717,22 @@ describe("checking Kotako's words", () => {
     expect(next.turn).toMatchObject({ accepted: false, ok: true });
   });
 
+  it("keeps a look through the chest whose words fail it out of the next turn and the diary", async () => {
+    const { world, loop } = fresh();
+
+    const { mind, results } = scripted(
+      [{ query: "something unkind", type: "rummage" }],
+      "Just because.",
+      unfit
+    );
+
+    const next = await beat(world, loop, mind, START);
+
+    expect(results[0]).toMatchObject({ ok: false });
+    expect(next.world.search).toBeNull();
+    expect(next.events).toHaveLength(0);
+  });
+
   it("never looks up words that fail it either", async () => {
     const start = fresh();
 
@@ -732,6 +785,36 @@ describe("checking Kotako's words", () => {
     expect(done.world.creature.activity.kind).toBe("making");
   });
 
+  it("checks the exact words that would go out on X", async () => {
+    const { world, loop } = fresh();
+    const checked: string[] = [];
+
+    const check: Moderate = (words) => {
+      checked.push(words);
+
+      return Promise.resolve(words !== "The tide.");
+    };
+
+    const post = scripted(
+      [{ text: "The  @tide.", type: "post" }],
+      "Fine.",
+      check
+    );
+
+    const reply = scripted(
+      [{ text: "@sam The tide.", to: "sam", type: "reply" }],
+      "Fine.",
+      check
+    );
+
+    await beat(world, loop, post.mind, START);
+    await beat(world, loop, reply.mind, START);
+
+    expect(checked.filter((words) => words === "The tide.")).toHaveLength(2);
+    expect(post.results[0]).toMatchObject({ ok: false });
+    expect(reply.results[0]).toMatchObject({ ok: false });
+  });
+
   it("never writes words that fail it for X, as a post or as an answer", async () => {
     const { world, loop } = fresh();
     const post: Action = { text: "Something unkind.", type: "post" };
@@ -745,6 +828,37 @@ describe("checking Kotako's words", () => {
     expect(not.world.creature.activity.kind).toBe("idle");
     expect(allowed.results[0]).toMatchObject({ ok: true });
     expect(done.world.creature.activity.kind).toBe("posting");
+  });
+
+  it("never writes words that fail it in a letter", async () => {
+    const start = fresh();
+
+    const world = {
+      ...start.world,
+      creature: {
+        ...start.world.creature,
+        activity: {
+          ...start.world.creature.activity,
+          placeId: "mooring" as const,
+        },
+      },
+    };
+
+    const write: Action = {
+      text: "Something unkind.",
+      to: "Moss",
+      type: "write",
+    };
+
+    const refused = scripted([write], "Just because.", unfit);
+    const allowed = scripted([write]);
+    const not = await beat(world, start.loop, refused.mind, START);
+    const done = await beat(world, start.loop, allowed.mind, START);
+
+    expect(refused.results[0]).toMatchObject({ ok: false });
+    expect(not.world.creature.activity.kind).toBe("idle");
+    expect(allowed.results[0]).toMatchObject({ ok: true });
+    expect(done.world.creature.activity.kind).toBe("writing");
   });
 
   it("checks what a drawing for a post shows, with the words it goes with", async () => {
@@ -1096,6 +1210,19 @@ describe("a turn that takes too long", () => {
     });
     expect(next.loop).toMatchObject({ failures: 1, pending: null });
     expect(next.loop.thought).toBeNull();
+  });
+
+  it("says what the mind was waiting for, if the mind can say", async () => {
+    const { world, loop } = fresh();
+    const { mind } = slow(200);
+    const waiting: Mind = { ...mind, waitingOn: () => "the answer" };
+    const signal = AbortSignal.timeout(10);
+    const next = await beat(world, loop, waiting, START, { signal });
+
+    expect(next.turn).toMatchObject({
+      error: "The turn took too long. It was waiting for the answer.",
+      ok: false,
+    });
   });
 
   it("ignores whatever the mind does afterwards", async () => {

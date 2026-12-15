@@ -55,9 +55,40 @@ Once Kotako's half hour is up, the mind hears what the thing is called and what 
 
 The mind never sees the picture. It knows its own work by the two lines, and is reminded of the last three things it made whenever Kotako is at the workbench, which is how one day's thing can lead to the next. It is told there, too, what Kotako has [been curious about lately](/docs/mind/memory#what-kotako-is-curious-about).
 
+## A home of its own
+
+Kotako might set a little model of the stone arch beside its bed. A fortnight later it might go back in the chest, travel to the Wreck and come out again beside the workbench. If Kotako leaves it there, it stays there, through as many nights and restarts as go by.
+
+Once Kotako hears how a thing came out, it goes in the chest, an old sea chest from the Wreck that stands beside the bed. So does everything already in the gallery when an older world first gets a chest. Kotako decides what to take out. Each of the two places has room for two things.
+
+| Place     | Spot      | Where                  |
+| --------- | --------- | ---------------------- |
+| The Den   | `bedside` | Beside the bed of weed |
+| The Den   | `mouth`   | Just inside the mouth  |
+| The Wreck | `bench`   | Beside the workbench   |
+| The Wreck | `stern`   | Up by the stern        |
+
+In either place Kotako is told what is out there, and what is within reach in the chest. The last three things to go in are on top. Each day one older thing comes to hand too, if there are any. Each has its own number, so that even two with the same name can be told apart.
+
+To find something further down, Kotako can `rummage` in either place. A word or a few, up to 60 characters, is looked for in the titles and in what each thing shows, or a number picks out a thing by its number. Only what is still in the chest counts. The next turn has up to four that match in place of the usual handful, exact numbers and names first and then the newest. What was looked for stays out of the diary, and looking moves nothing.
+
+In one turn Kotako can `arrange` one of those things. It takes the number and a spot here, or one of two words.
+
+- **A spot** sets the thing there, moving it if it was out already. Anything already in that spot goes back in the chest.
+- **`store`** puts a thing away. Kotako can reach what is in the chest from either place, so this is how to take something from one to the other.
+- **`discard`** lets a thing go for good. Its picture stays in the gallery and its story in the diary.
+
+Kotako chooses how it is set up too: on a stand of flat stones, hanging from a strand of weed, wedged into a crack in the rock or propped against a big shell. Changing how it is set up in the same spot keeps the day it was first set out there. Moving it or putting it away ends that stay.
+
+In the Den, `decorate` changes the weed of one of the three soft things at a time: the bed, the rug or the curtain across the mouth. The weed is green, red, brown or gold, plain, or banded or woven with cream. It is weed already to hand, and leaves the day's making free.
+
+The Den wears with use. Every nap and night slept there counts, and after 120 of them the bed is pressed down in the middle, the rug has faded down the middle and a track is worn in the sand up to it. A look round the Den says so once it is a quarter of the way there.
+
+A look round tells Kotako what the picture shows. The names of things out where Kotako is can [bring a memory to mind](/docs/mind/memory#recall-is-plain-word-matching). The diary records each change. Visitors can see it happen, and only Kotako can move a thing.
+
 ## It goes in the gallery
 
-What Kotako has made is shown in [the gallery](/gallery), newest first, with what Kotako set out to make. The page shows the latest 60 things, and says how many there are in all. Nothing is shown before Kotako has been told of it.
+What Kotako has made is shown in [the gallery](/gallery), newest first, with what Kotako set out to make. The page shows the latest 60 things and any older ones still out. It says where each is now, how it is set up and since when, and how many there are in all. Nothing is shown before Kotako has been told of it.
 
 The pictures are kept in an R2 bucket, beside the pictures visitors leave that Kotako keeps.
 
@@ -68,5 +99,7 @@ Making a thing is expected to come to about a cent: the model's tokens, and the 
 `MAKER_MODEL` is the small model. A bigger one costs many times more, and has not been found to draw any better.
 
 ## Where it is written
+
+`src/world/home.ts` keeps the rules for setting things out and for the Den's weed and its wear. The world keeps what is out by its number, its spot and how it is set up. `src/server/db/makes.ts` keeps track of what went back in the chest or was let go, and finds what is looked for in it. The changes are saved together with the action that made them.
 
 `src/server/jobs/maker.ts` is the making session and the checks on what it returns. `src/server/pictures.ts` reads a picture end to end and keeps the picture alone.

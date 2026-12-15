@@ -78,6 +78,19 @@ describe("what hangs over Kotako's head", () => {
     expect(inAHand(said)).toBeTruthy();
   });
 
+  it("has what the whale's calf sang leaning, in print, as it cannot write", async () => {
+    const within = await draw(<Overhead said={SAID} sung thought={THOUGHT} />);
+    const [thought, said] = puffs(within);
+
+    expect(inAHand(said)).toBeFalsy();
+    expect(said?.className).toContain("italic");
+    expect(thought?.className).not.toContain("italic");
+    expect(wordsOf(within, "blockquote")).toStrictEqual([
+      "A test thought.",
+      "“A test saying.”",
+    ]);
+  });
+
   it("leaves a puff that is no longer up where it is, to fade", async () => {
     const within = await draw(
       <Overhead said={SAID} thought={{ ...THOUGHT, open: false }} />
