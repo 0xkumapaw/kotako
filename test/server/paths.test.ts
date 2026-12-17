@@ -48,6 +48,7 @@ describe("whose a request is", () => {
       "/api/gifts",
       "/api/gifts/mine",
       "/api/shells",
+      "/api/plants",
       "/api/admin",
       "/api/admin/pause",
     ];

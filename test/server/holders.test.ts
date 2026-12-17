@@ -9,6 +9,7 @@ import {
   openPass,
   passFor,
   readWalletAsk,
+  heldAfterBurn,
   settleHeld,
   tellEmpty,
 } from "../../src/server/holders.ts";
@@ -157,6 +158,23 @@ describe("how long a wallet has held", () => {
       since: LATER,
     });
     expect(settleHeld(once, 0, LATER)).toBeNull();
+  });
+
+  it("goes on after a burn, before the reef has heard of it and after", () => {
+    const before = settleHeld(HELD, 400, LATER, 600);
+
+    expect(before).toStrictEqual({ ...HELD, coins: 400 });
+    expect(settleHeld(HELD, 300, LATER, 600)?.falling).toBeTruthy();
+    // The wallet may or may not have been read since the coins were burned.
+    expect(heldAfterBurn(HELD, 600)).toStrictEqual({
+      ...HELD,
+      coins: 400,
+      most: 400,
+    });
+    expect(
+      heldAfterBurn({ ...HELD, coins: 400, falling: true }, 600)
+    ).toStrictEqual({ ...HELD, coins: 400, most: 400 });
+    expect(heldAfterBurn(HELD, 1000)).toBeNull();
   });
 
   it("makes of its visitor a holder of so many days", () => {

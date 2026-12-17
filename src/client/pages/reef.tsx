@@ -52,6 +52,7 @@ import type { PearlWord, You } from "../live/fish-messages.ts";
 import type { Holding } from "../live/use-holder.ts";
 import { useKotako } from "../live/use-kotako.ts";
 import { useNow } from "../live/use-now.ts";
+import { usePlants } from "../live/use-plants.ts";
 import { Brain } from "../panels/brain.tsx";
 import { Diary } from "../panels/diary.tsx";
 import { Gallery } from "../panels/gallery.tsx";
@@ -511,6 +512,7 @@ const World = ({
 }: WorldProps) => {
   const now = useNow(getNow, REFRESH_MS);
   const { creature } = advanceCreature(state.creature, now, state.seed);
+  const planted = usePlants(state.planted);
 
   const kotakoLines = useKotakoLines(state, creature);
   const calfLines = useCalfLines(state.calf);
@@ -548,6 +550,7 @@ const World = ({
             onPiece={onPiece}
             overhead={overheadOf(room, lines, calf !== null)}
             onTap={onTap}
+            planted={planted}
             room={room}
             state={state}
             visitors={visitors}

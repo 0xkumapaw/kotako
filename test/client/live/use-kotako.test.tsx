@@ -265,6 +265,14 @@ describe("being a fish", () => {
     expect(latest().holding.holder).toBeNull();
   });
 
+  it("hears how something asked to be planted stands", async () => {
+    await draw(<Watcher />);
+    const why = "There is no room.";
+    await sendMessage(JSON.stringify({ type: "kotako:plant", why }));
+
+    expect(latest().holding.planting.word).toBe(why);
+  });
+
   it("hears how a hunt is going, while there is a holder's fish to be on it", async () => {
     await draw(<Watcher />);
     const holder = { age: 1, coins: 2000, days: 9, kind: "reef_fish" };

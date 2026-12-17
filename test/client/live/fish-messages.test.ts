@@ -1,11 +1,17 @@
 import { describe, expect, it } from "bun:test";
 
 import { readHeard } from "../../../src/client/live/fish-messages.ts";
+import type { PlantWord } from "../../../src/client/live/fish-messages.ts";
 import type { Json } from "../../../src/server/json.ts";
 import { FISH_MESSAGE, LOW, YOU_MESSAGE } from "../../../src/world/fish.ts";
 import type { VisitorFish } from "../../../src/world/fish.ts";
 import { WALLET_MESSAGE } from "../../../src/world/holder.ts";
 import { PEARL_MESSAGE } from "../../../src/world/pearl.ts";
+import { PLANT_MESSAGE } from "../../../src/world/plants.ts";
+
+/** What is made of word of a planting, with these things in it. */
+const heardOfPlant = (fields: Record<string, Json>) =>
+  readHeard(JSON.stringify({ ...fields, type: PLANT_MESSAGE }));
 
 const FISH: VisitorFish = {
   follows: true,
@@ -129,6 +135,30 @@ describe("what the server says of the fish", () => {
       word: { at: null, found: 0.02, going: null, heat: null },
     });
     expect(heard({ standing: "asleep" })).toBeNull();
+  });
+
+  it("is how a planting stands, with anything amiss left out", () => {
+    const sign = { wallet: "a-wallet", wire: "a-burn" };
+    const planted = { kind: "arch", place: "wreck" };
+
+    expect(heardOfPlant({ planted, sign, why: "Full." })).toStrictEqual({
+      type: "plant",
+      // SAFETY: these are a kind and a place, as they are written above.
+      word: { planted, sign, why: "Full." } as PlantWord,
+    });
+
+    const amiss: Record<string, Json>[] = [
+      { planted: { ...planted, kind: "palm" }, sign: { wire: "a-burn" } },
+      { planted: { ...planted, place: "moon" }, sign: "a-burn" },
+      {},
+    ];
+
+    for (const each of amiss) {
+      expect(heardOfPlant(each)).toStrictEqual({
+        type: "plant",
+        word: { planted: null, sign: null, why: null },
+      });
+    }
   });
 
   it("is nothing when it is not what it should be", () => {

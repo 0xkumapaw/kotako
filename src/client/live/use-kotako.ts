@@ -78,6 +78,10 @@ const hearFish = (heard: Heard, ear: Ear): void => {
     ear.holder.hear(heard.word);
   }
 
+  if (heard?.type === "plant") {
+    ear.holder.hearPlant(heard.word);
+  }
+
   if (heard?.type === "pearl") {
     ear.setPearl(heard.word);
   }

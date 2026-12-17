@@ -27,7 +27,7 @@ const ask = async <T>(url: string, signal: AbortSignal): Promise<T | null> => {
 
 /** What the server last said, and what it was asked for. */
 interface Heard<T> {
-  what: string;
+  what: string | null;
   loaded: Loaded<T>;
 }
 
@@ -39,12 +39,13 @@ interface Heard<T> {
  * and if a later ask for the same thing fails. It does not stay when asking
  * for something else fails: yesterday's page is no answer to a request for
  * the day before. `what` names the thing asked for, where the address says
- * more than that, as one does that only changes to get past a cache.
+ * more than that, as one does that only changes to get past a cache. With
+ * no address there is nothing to ask for yet, and nothing is asked.
  */
 export const usePage = <T>(
-  url: string,
+  url: string | null,
   refreshMs: number | null = null,
-  what: string = url
+  what: string | null = url
 ): Loaded<T> => {
   const [heard, setHeard] = useState<Heard<T>>({
     loaded: { status: "loading" },
@@ -52,6 +53,10 @@ export const usePage = <T>(
   });
 
   useEffect(() => {
+    if (url === null) {
+      return;
+    }
+
     const controller = new AbortController();
     // How many times this has been asked for, and the latest of those asks
     // whose answer is on the page.

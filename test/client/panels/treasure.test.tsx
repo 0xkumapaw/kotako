@@ -2,11 +2,12 @@ import { describe, expect, it } from "bun:test";
 
 import {
   Treasure,
+  countBurns,
   countShells,
   dayOf,
   percentOf,
 } from "../../../src/client/panels/treasure.tsx";
-import type { ShellsPage } from "../../../src/world/pages.ts";
+import type { PlantsPage, ShellsPage } from "../../../src/world/pages.ts";
 import type { CoinOnReef } from "../../../src/world/viewer.ts";
 import { named, wordsOf } from "../hud/on-the-page.ts";
 import { asked, draw, press, settle, withPage } from "../page.ts";
@@ -237,7 +238,7 @@ describe("the page on Kotako's coin", () => {
 
     expect(wordsOf(within, "h3")).not.toContain("A shell for a kept gift");
     expect(wordsOf(within, "h3")).not.toContain("Shells sent");
-    expect(asked).toStrictEqual([]);
+    expect(asked.map(addressOf)).not.toContain("/api/shells");
   });
 
   it("says Kotako is told none of it, and that none of it is advice", async () => {
@@ -279,7 +280,7 @@ describe("the shells a reef has sent", () => {
 
     const sent = part(within, "Shells sent");
 
-    expect(asked.map(addressOf)).toStrictEqual(["/api/shells"]);
+    expect(asked.map(addressOf)).toContain("/api/shells");
     expect(wordsOf(sent, "p")).toStrictEqual(["Looking…"]);
     expect(wordsOf(sent, "li")).toStrictEqual([]);
   });
@@ -353,5 +354,87 @@ describe("a share of the coin", () => {
   it("is written as so many percent, to two places", () => {
     expect(percentOf(0.05)).toBe("5.00%");
     expect(percentOf(0.00012)).toBe("0.01%");
+  });
+});
+
+/** A reef where things can be planted, and nothing has been. */
+const BARE: PlantsPage = {
+  burned: 0,
+  burns: [],
+  left: { anemone: 160, arch: 40, clam: 80, coral: 319 },
+  open: true,
+  plants: [],
+};
+
+const PLANTED: PlantsPage = {
+  ...BARE,
+  burned: 10_000,
+  burns: [
+    {
+      coins: 10_000,
+      day: NINTH,
+      kind: "coral",
+      signature: "4mQ9ZzY8mN3kLp2WvXc7RtB6dFgJ4sA9",
+    },
+  ],
+  plants: [{ bed: 0, id: 1, kind: "coral" }],
+};
+
+/** Opens the page on a reef with these plants. */
+const plantsOn = async (page: PlantsPage): Promise<HTMLElement> => {
+  keep(new Map([["/api/plants", page]]));
+  const within = await draw(<Treasure coin={READ} />);
+  await settle();
+
+  return within;
+};
+
+describe("planting the reef", () => {
+  it("says what there is to plant, what it takes and how many are left", async () => {
+    const plants = part(await plantsOn(BARE), "Plant the reef");
+
+    expect(wordsOf(plants, "li")).toStrictEqual([
+      "A coral (room for 319 more)10,000",
+      "A sea anemone (room for 160 more)50,000",
+      "A giant clam (room for 80 more)250,000",
+      "A rock arch (room for 40 more)1,000,000",
+    ]);
+    expect(plants.textContent).toContain("gone for good");
+    expect(plants.textContent).toContain("Nothing is planted yet.");
+  });
+
+  it("lists every burn by its day, with the way to look it up", async () => {
+    // Planting is off here, and what was planted is still told of.
+    const within = await plantsOn({ ...PLANTED, open: false });
+    const plants = part(within, "Plant the reef");
+    const link = named(within, "The burn 4mQ9ZzY8… on Solscan, in a new tab");
+
+    expect(wordsOf(plants, "p")).toStrictEqual([
+      "1 thing planted, for 10,000 coins burned.",
+    ]);
+    expect(wordsOf(plants, "li")).toStrictEqual([
+      "9 Dec 20264mQ9ZzY8…a coral, 10,000",
+    ]);
+    expect(link.getAttribute("href")).toBe(
+      "https://solscan.io/tx/4mQ9ZzY8mN3kLp2WvXc7RtB6dFgJ4sA9"
+    );
+  });
+
+  it("is not there where nothing can be planted and nothing has been", async () => {
+    const within = await plantsOn({ ...BARE, open: false });
+
+    expect(within.textContent).not.toContain("Plant the reef");
+  });
+
+  it("says so when there are more burns than are listed", () => {
+    expect(
+      countBurns({
+        ...PLANTED,
+        burned: 60_000,
+        plants: [...PLANTED.plants, { bed: 1, id: 2, kind: "anemone" }],
+      })
+    ).toBe(
+      "2 things planted, for 60,000 coins burned. These are the latest 1."
+    );
   });
 });

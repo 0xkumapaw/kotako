@@ -6,6 +6,7 @@ import {
   tellHolder,
 } from "../../../src/client/hud/holder-pane.tsx";
 import type { Holding } from "../../../src/client/live/use-holder.ts";
+import type { Planting } from "../../../src/client/live/use-planting.ts";
 import { draw, press, withPage } from "../page.ts";
 import { pretendWallet } from "../wallet/pretend.ts";
 import { wordsOf, worded } from "./on-the-page.ts";
@@ -14,9 +15,17 @@ withPage();
 
 const NOTHING = (): void => undefined;
 
+const PLANTING: Planting = {
+  busy: false,
+  grown: 0,
+  plant: NOTHING,
+  word: null,
+};
+
 const HOLDING: Holding = {
   busy: false,
   holder: null,
+  planting: PLANTING,
   takeOff: NOTHING,
   wallets: [],
   wear: NOTHING,
@@ -106,6 +115,17 @@ describe("what there is for a holder", () => {
     expect(waiting.querySelector("output")?.className).not.toContain(
       "terracotta"
     );
+  });
+
+  it("is word of what a plain fish planted with the last of its coins", async () => {
+    const within = await draw(
+      <HolderPane
+        holding={{ ...HOLDING, planting: { ...PLANTING, word: "It is up." } }}
+        pearl={null}
+      />
+    );
+
+    expect(wordsOf(within, "output")).toStrictEqual(["It is up."]);
   });
 
   it("says why a holder is not on the pearl hunt, where they are not", async () => {

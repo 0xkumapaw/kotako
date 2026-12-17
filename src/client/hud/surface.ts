@@ -21,6 +21,9 @@ export const ICON = "shrink-0 stroke-foam stroke-2";
 export const FOCUS =
   "focus-visible:ring-[5px] focus-visible:ring-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foam";
 
+/** A key with words on it, small enough to stand among others on a pane. */
+export const SMALL_KEY = `pane-key bg-foam/15 rounded-full px-3 py-1.5 text-sm/5 font-bold disabled:opacity-50 ${FOCUS}`;
+
 /**
  * One way to a page, in the row along the foot of the screen. On anything
  * wider than a phone it is the page's name, and on a phone, which has no

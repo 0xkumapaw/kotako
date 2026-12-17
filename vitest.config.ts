@@ -29,6 +29,8 @@ const BINDINGS = {
   MAIL_OFFICE: "https://mail.example",
   // And no pearls to hunt for, but on the reef that has a coin, below.
   PEARL_SOL: "",
+  // Nor is there anything to plant, but on that same reef.
+  PLANTING: "",
   // And no wallet to send a shell from, whatever a local .dev.vars has set:
   // a test that sends one gives its world a wallet only the tests have.
   SHELL_WALLET_SECRET_KEY: "",
@@ -94,6 +96,7 @@ const KEYED = {
   // them from.
   PEARL_SOL: "0.02",
   PEARLS_A_DAY: "5",
+  PLANTING: "on",
   SOLANA_RPC_URL: "https://solana.test/",
   // This lot has no app at X, whatever a local .dev.vars has set: it is the
   // Kotako most people run, which knows nothing of X.

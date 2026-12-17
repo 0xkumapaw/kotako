@@ -5,8 +5,11 @@ import type { Gesture, Rise, VisitorFish } from "../../world/fish.ts";
 import type { HolderLook, WalletMessage } from "../../world/holder.ts";
 import { WALLET_MESSAGE, isHolderKind } from "../../world/holder.ts";
 import type { Point } from "../../world/map.ts";
+import { isPlaceId } from "../../world/map.ts";
 import { PEARL_MESSAGE, isHeat, isStanding } from "../../world/pearl.ts";
 import type { Going, PearlMessage } from "../../world/pearl.ts";
+import { PLANT_MESSAGE, isPlantKind } from "../../world/plants.ts";
+import type { PlantMessage } from "../../world/plants.ts";
 
 /**
  * What the server says of the fish visitors swim as, read with care: it is
@@ -111,12 +114,16 @@ export type WalletWord = Omit<WalletMessage, "type">;
 /** How this viewer's hunt for a pearl is going, as the server said. */
 export type PearlWord = Omit<PearlMessage, "type">;
 
-/** What the server said: the fish, this viewer's own, their wallet, their hunt, or none of them. */
+/** How this viewer's planting stands, as the server said. */
+export type PlantWord = Omit<PlantMessage, "type">;
+
+/** What the server said: the fish, this viewer's own, their wallet, their hunt, their planting, or none of them. */
 export type Heard =
   | { type: "fish"; fish: VisitorFish[] }
   | { type: "you"; you: You }
   | { type: "wallet"; word: WalletWord }
   | { type: "pearl"; word: PearlWord }
+  | { type: "plant"; word: PlantWord }
   | null;
 
 const readYou = (fields: JsonObject): { type: "you"; you: You } | null => {
@@ -168,6 +175,34 @@ const readPearl = ({ at, found, going, heat, standing }: JsonObject): Heard =>
       }
     : null;
 
+const readPlanted = (value: Json | undefined): PlantWord["planted"] => {
+  const fields = readRecord(value ?? null);
+
+  return fields &&
+    isText(fields.kind) &&
+    isPlantKind(fields.kind) &&
+    isText(fields.place) &&
+    isPlaceId(fields.place)
+    ? { kind: fields.kind, place: fields.place }
+    : null;
+};
+
+const readPlant = ({ planted, sign, why }: JsonObject): Heard => {
+  const burn = readRecord(sign ?? null);
+
+  return {
+    type: "plant",
+    word: {
+      planted: readPlanted(planted),
+      sign:
+        burn && isText(burn.wallet) && isText(burn.wire)
+          ? { wallet: burn.wallet, wire: burn.wire }
+          : null,
+      why: textOr(why),
+    },
+  };
+};
+
 /** Reads what the server sent about the fish. */
 export const readHeard = (text: string): Heard => {
   const fields = readRecord(text);
@@ -185,6 +220,10 @@ export const readHeard = (text: string): Heard => {
 
   if (fields?.type === PEARL_MESSAGE) {
     return readPearl(fields);
+  }
+
+  if (fields?.type === PLANT_MESSAGE) {
+    return readPlant(fields);
   }
 
   return fields?.type === YOU_MESSAGE ? readYou(fields) : null;

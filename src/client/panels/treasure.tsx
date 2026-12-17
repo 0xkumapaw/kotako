@@ -7,12 +7,18 @@ import {
   HOLDS_LEAST,
 } from "../../world/holder.ts";
 import type { HolderKind } from "../../world/holder.ts";
-import type { SentShell, ShellsPage } from "../../world/pages.ts";
+import type {
+  Burn,
+  PlantsPage,
+  SentShell,
+  ShellsPage,
+} from "../../world/pages.ts";
 import {
   PEARL_DAYS,
   PEARL_HOLDS_LEAST,
   PEARL_REST_DAYS,
 } from "../../world/pearl.ts";
+import { BURNS, PLANT_KINDS, PLANT_NAMES } from "../../world/plants.ts";
 import type { CoinOnReef, CoinPearls } from "../../world/viewer.ts";
 import { describeSol, shellAddress } from "../gifts/words.ts";
 import { usePage } from "../live/use-page.ts";
@@ -190,6 +196,119 @@ const DAY = new Intl.DateTimeFormat("en-GB", {
 
 /** A day as the ledger writes it, which is the day it was in UTC. */
 export const dayOf = (day: number): string => DAY.format(day);
+
+/** How many things are planted and what was burned for them, in a line. */
+export const countBurns = ({ burned, burns, plants }: PlantsPage): string => {
+  const many = plants.length;
+  const all = `${many} ${many === 1 ? "thing" : "things"} planted, for ${WHOLE.format(burned)} coins burned.`;
+
+  return many > burns.length
+    ? `${all} These are the latest ${burns.length}.`
+    : all;
+};
+
+interface BurnedProps {
+  burn: Burn;
+}
+
+/** One burn: its day, the way to look it up, and what it planted. */
+const Burned = ({ burn: { coins, day, kind, signature } }: BurnedProps) => {
+  const name = `${signature.slice(0, NAME_SHOWN)}…`;
+
+  return (
+    <li className="border-ink/10 grid grid-cols-[auto_1fr_auto] items-baseline gap-3 border-b py-0.5 last:border-b-0">
+      <time
+        className="text-ink/70 tabular-nums"
+        dateTime={new Date(day).toISOString().slice(0, 10)}
+      >
+        {dayOf(day)}
+      </time>
+      <a
+        aria-label={`The burn ${name} on Solscan, in a new tab`}
+        className="text-coral font-mono text-[0.8125rem]/6 font-bold underline decoration-2 underline-offset-2"
+        href={shellAddress(signature)}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        {name}
+      </a>
+      <span className="font-bold tabular-nums">
+        <span className="text-ink/70 font-normal">
+          a {PLANT_NAMES[kind][0]},{" "}
+        </span>
+        {WHOLE.format(coins)}
+      </span>
+    </li>
+  );
+};
+
+/**
+ * Planting the reef by burning some of the coin: what there is to plant and
+ * what each takes, how to, and every burn so far. It is not there on a reef
+ * where nothing can be planted and nothing has been.
+ */
+const Plants = () => {
+  const loaded = usePage<PlantsPage>("/api/plants", LEDGER_MS);
+
+  if (
+    loaded.status !== "ready" ||
+    (!loaded.data.open && loaded.data.plants.length === 0)
+  ) {
+    return null;
+  }
+
+  const { burns, left, open, plants } = loaded.data;
+
+  return (
+    <section aria-labelledby="plants" className="flex flex-col gap-1.5">
+      <Heading id="plants">Plant the reef</Heading>
+      {open ? (
+        <>
+          <p className={`${SMALL} text-ink/85`}>
+            Swim as your wallet&rsquo;s fish to where you want something to
+            grow, press the wallet on its pane, and then <b>Plant something</b>.
+            Your own wallet burns the coin, which is gone for good, and what it
+            plants is there for good, for everyone.
+          </p>
+          <ul className={`${SMALL} text-ink flex flex-col`}>
+            {PLANT_KINDS.map((kind) => (
+              <li
+                className="border-ink/10 flex justify-between gap-3 border-b py-0.5 last:border-b-0"
+                key={kind}
+              >
+                <span>
+                  A {PLANT_NAMES[kind][0]}{" "}
+                  <span className="text-ink/70">
+                    (room for {left[kind]} more)
+                  </span>
+                </span>
+                <span className="font-bold tabular-nums">
+                  {WHOLE.format(BURNS[kind])}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className={`${SMALL} text-ink/85`}>
+            Plant as many as you like. Burning is not selling, so your fish
+            stays as old as it was, but what you have left says what kind it is.
+          </p>
+        </>
+      ) : null}
+      {plants.length === 0 ? (
+        <p className={`${SMALL} text-ink/85`}>Nothing is planted yet.</p>
+      ) : (
+        <>
+          <p className={`${SMALL} text-ink/85`}>{countBurns(loaded.data)}</p>
+          <ol className={`${SMALL} text-ink flex flex-col`}>
+            {burns.map((burn) => (
+              <Burned burn={burn} key={burn.signature} />
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
+  );
+};
 
 /** How many shells have been sent and what they come to, in a line. */
 export const countShells = ({ total, sol, shells }: ShellsPage): string => {
@@ -370,6 +489,7 @@ const About = ({ coin }: HeldProps) => (
     </section>
     <Treasury coin={coin} />
     <Swimming />
+    <Plants />
     {coin.pearls ? <Hunt pearls={coin.pearls} /> : null}
     {coin.shell === null ? null : (
       <Shells
@@ -384,7 +504,7 @@ export type TreasureProps = Pick<PageProps, "coin">;
 
 /**
  * The page on Kotako's coin, in two sides. The first is its address, the
- * treasury, what a holder may swim as, the pearl hunt and, on a reef that
+ * treasury, what a holder may swim as and plant, the pearl hunt and, on a reef that
  * sends shells, each shell it has sent. The second is who holds the most of
  * it. All of it is what anyone may read on Solana, and the page only shows
  * it: nothing on it buys, sells or sends anything.

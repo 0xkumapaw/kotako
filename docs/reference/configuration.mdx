@@ -31,6 +31,7 @@ These are in `vars`, in `wrangler.jsonc`. Each is a string.
 | `COIN_TREASURY` | The treasury of `kotako.world` | The address of the wallet whose holdings are shown as the treasury. Left empty, none is read |
 | `SHELL_SOL` | `0.02` | How much SOL is sent back for a kept gift, to an address given with it. Empty sends none, and so does less than 0.001. Nothing is sent without `SHELL_WALLET_SECRET_KEY` either. See [A shell back for a kept gift](/docs/running/coin#a-shell-back-for-a-kept-gift) |
 | `SHELLS_A_DAY` | `20` | How many shells may be owed in a day, from midnight to midnight UTC |
+| `PLANTING` | `on` | Whether holders of the coin may burn some of it to plant something on the reef. Anything but `on` is no. It does nothing without `COIN_MINT`. See [Burning to plant](/docs/running/coin#burning-to-plant) |
 | `MAIL_OFFICE` | `https://mail.pikku.world` | The post office Kotako writes to other creatures through: its origin, over HTTPS. Leave it empty for a Kotako with no post. It does nothing without `MAIL_DOMAIN` and `MAIL_KEY`. See [Joining a post office](/docs/running/mail) |
 | `MAIL_DOMAIN` | `kotako.world` | The domain Kotako is on the post office's roster as, and is served from. Replace it with your own |
 | `SOLANA_RPC_URL` | `https://api.mainnet-beta.solana.com` | Where Solana is asked about the coin. The public server will not usually say who holds a coin, so set one of your own in `.dev.vars` or as a secret: such an address has a key in it |

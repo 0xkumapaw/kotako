@@ -10,6 +10,8 @@ const SIGNATURE = new Uint8Array(64).fill(1);
 export interface PretendWallet {
   wallet: StandardWallet;
   signed: string[];
+  /** What it was given to sign and send, in base 64, oldest first. */
+  sent: string[];
 }
 
 interface Manner {
@@ -19,6 +21,8 @@ interface Manner {
   refuses?: boolean;
   /** Whether it says yes and then gives nothing. */
   silent?: boolean;
+  /** Whether it can send anything for a page, or only sign. */
+  sends?: boolean;
 }
 
 export const pretendWallet = (
@@ -26,29 +30,48 @@ export const pretendWallet = (
   {
     accounts = [{ address: "a-wallet" }],
     refuses = false,
+    sends = true,
     silent = false,
   }: Manner = {}
 ): PretendWallet => {
   const signed: string[] = [];
+  const sent: string[] = [];
+
+  const send: StandardWallet["features"]["solana:signAndSendTransaction"] = {
+    signAndSendTransaction: ({ chain, transaction }) => {
+      if (refuses || chain !== "solana:mainnet") {
+        return Promise.reject(new Error("No."));
+      }
+
+      sent.push(btoa(String.fromCodePoint(...transaction)));
+
+      return Promise.resolve(silent ? [] : [{ signature: SIGNATURE }]);
+    },
+  };
+
+  const features: StandardWallet["features"] = {
+    "solana:signMessage": {
+      signMessage: ({ message }) => {
+        if (refuses) {
+          return Promise.reject(new Error("No."));
+        }
+
+        signed.push(new TextDecoder().decode(message));
+
+        return Promise.resolve(silent ? [] : [{ signature: SIGNATURE }]);
+      },
+    },
+    "standard:connect": { connect: () => Promise.resolve({ accounts }) },
+  };
 
   return {
+    sent,
     signed,
     wallet: {
       chains: ["solana:mainnet"],
-      features: {
-        "solana:signMessage": {
-          signMessage: ({ message }) => {
-            if (refuses) {
-              return Promise.reject(new Error("No."));
-            }
-
-            signed.push(new TextDecoder().decode(message));
-
-            return Promise.resolve(silent ? [] : [{ signature: SIGNATURE }]);
-          },
-        },
-        "standard:connect": { connect: () => Promise.resolve({ accounts }) },
-      },
+      features: sends
+        ? { ...features, "solana:signAndSendTransaction": send }
+        : features,
       name,
     },
   };

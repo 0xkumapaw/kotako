@@ -355,11 +355,13 @@ describe("the pages beside the map", () => {
     expect(first.body).toMatchObject({ day: 1 });
   });
 
-  it("are given the shells the reef has sent, which on a reef that sends none is none", async () => {
+  it("are given what is planted and the shells sent, which on a reef with no coin is none", async () => {
     const shells = await read("/api/shells");
+    const plants = await read("/api/plants");
 
     expect(shells.status).toBe(200);
     expect(shells.body).toStrictEqual({ shells: [], sol: 0, total: 0 });
+    expect(plants.body).toMatchObject({ burned: 0, open: false, plants: [] });
   });
 
   it("are given who Kotako is and what Kotako remembers", async () => {

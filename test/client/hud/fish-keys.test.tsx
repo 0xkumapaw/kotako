@@ -170,6 +170,7 @@ describe("what a fish can do", () => {
     const holding: Holding = {
       busy: false,
       holder: null,
+      planting: { busy: false, grown: 0, plant: NOTHING, word: null },
       takeOff: NOTHING,
       wallets: [],
       wear: NOTHING,

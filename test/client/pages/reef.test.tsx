@@ -675,7 +675,18 @@ describe("a page beside the reef", () => {
     expect(wordsOf(find(`${PAGE} h2`))).toBe("Treasure");
     expect(location.pathname).toBe("/treasure");
     expect(wordsOf(find(`${PAGE} code`))).toBe(COIN.mint);
-    expect(asked).toStrictEqual([]);
+    // All but what is planted, which is asked for by itself.
+    expect(asked.map(pathOf)).toStrictEqual(["/api/plants"]);
+  });
+
+  it("has what holders have planted in the picture", async () => {
+    const plants = [{ bed: 3, id: 1, kind: "coral" }];
+    serve(() => Response.json({ plants }));
+    await visit({ ...world, planted: 1 });
+    await settle();
+
+    expect(asked.map(pathOf)).toStrictEqual(["/api/plants"]);
+    expect(handed.at(-1)?.planted).toMatchObject(plants);
   });
 
   it("gives way to the next one opened", async () => {

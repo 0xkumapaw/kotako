@@ -554,6 +554,30 @@ const MIGRATIONS: readonly string[] = [
   CREATE INDEX pearls_by_day ON pearls (day);
   ALTER TABLE shells ADD COLUMN pearl INTEGER NOT NULL DEFAULT 0;
   `,
+  // What holders have burned some of the coin to plant on the reef, which is
+  // there for good, and the orders for burns that are still looked for.
+  `
+  CREATE TABLE plants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,
+    bed INTEGER NOT NULL,
+    signature TEXT NOT NULL UNIQUE,
+    coins REAL NOT NULL,
+    real_at INTEGER NOT NULL,
+    UNIQUE (kind, bed)
+  );
+  CREATE TABLE burn_orders (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    wallet TEXT NOT NULL,
+    account TEXT,
+    x REAL NOT NULL,
+    y REAL NOT NULL,
+    made_at INTEGER NOT NULL,
+    asked_at INTEGER NOT NULL
+  );
+  CREATE INDEX burn_orders_wallet ON burn_orders (wallet);
+  `,
 ];
 
 /**

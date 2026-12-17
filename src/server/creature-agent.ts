@@ -48,6 +48,7 @@ import {
   FISH_MESSAGE,
   GLASS_PER_DAY,
   YOU_MESSAGE,
+  fishAt,
   isNearKotako,
   lookOf,
   nameOfFish,
@@ -89,9 +90,12 @@ import type {
   MemoriesPage,
   OwnGiftsPage,
   Resident,
+  PlantsPage,
   ShellsPage,
 } from "../world/pages.ts";
 import type { Standing } from "../world/pearl.ts";
+import { BURNS, PLANT_MESSAGE, bedAt, placeNear } from "../world/plants.ts";
+import type { PlantAsk, PlantKind, PlantMessage } from "../world/plants.ts";
 import {
   POSTS_PER_DAY,
   postReadyAt,
@@ -249,6 +253,23 @@ import {
   takePearl,
 } from "./db/pearls.ts";
 import {
+  coinsBurned,
+  countPlants,
+  endOrder,
+  forgetUnready,
+  isPlanted,
+  latestBurns,
+  mayHaveBurned,
+  nextOrder,
+  ordersOf,
+  plantsOn,
+  readyOrder,
+  roomOn,
+  savePlant,
+  takeOrder,
+} from "./db/plants.ts";
+import type { OrderRow } from "./db/plants.ts";
+import {
   endShell,
   forgetWallet,
   landedShells,
@@ -374,6 +395,7 @@ import {
   WALLET_REST_MS,
   colouredBy,
   hasSigned,
+  heldAfterBurn,
   holderFrom,
   openPass,
   passFor,
@@ -381,6 +403,8 @@ import {
   settleHeld,
   tellEmpty,
 } from "./holders.ts";
+import { findBurn, prepareBurn } from "./jobs/burn.ts";
+import type { BurnReady } from "./jobs/burn.ts";
 import type { CalfMind, CalfSeen } from "./jobs/calf.ts";
 import {
   CALF_TALK_SHOWN,
@@ -488,6 +512,19 @@ import {
 } from "./pearls.ts";
 import type { Chance, Pearl, PearlSettings } from "./pearls.ts";
 import { cleanDrawing, cleanPicture } from "./pictures.ts";
+import {
+  BURNS_SHOWN,
+  LOOKED_FOR_MS,
+  ORDERS_AT_ONCE,
+  PLANT_REFUSALS,
+  bedFor,
+  burnSeen,
+  isPlanting,
+  leftIn,
+  leftOf,
+  readPlantAsk,
+  tellFull,
+} from "./planting.ts";
 import type { Ask as AskOffice, Door, Letter, Listed } from "./post/door.ts";
 import { collectMail, postLetter, readCreatures } from "./post/door.ts";
 import { privateKeyFrom } from "./post/tokens.ts";
@@ -936,6 +973,21 @@ const tellOfWallet = (
   }
 };
 
+/** Tells a viewer how their planting stands, if they are still there. */
+const tellOfPlant = (viewer: Connection, said: Partial<PlantMessage>): void => {
+  const message: PlantMessage = {
+    planted: null,
+    sign: null,
+    type: PLANT_MESSAGE,
+    why: null,
+    ...said,
+  };
+
+  if (viewer.readyState === WebSocket.OPEN) {
+    viewer.send(JSON.stringify(message));
+  }
+};
+
 export class CreatureAgent extends Agent<Env, ViewerState | null> {
   initialState: ViewerState | null = null;
 
@@ -1007,6 +1059,9 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
   /** The look at what has been written to Kotako on X, if one is under way. */
   #asking: Promise<void> | null = null;
+
+  /** Looking for a burn that was to plant something, while that is going on. */
+  #digging: Promise<void> | null = null;
 
   /** Reading a holder's wallet again, while that is going on. */
   #holding: Promise<void> | null = null;
@@ -1303,6 +1358,14 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       return;
     }
 
+    const planting = isWords(message) ? readPlantAsk(message) : null;
+
+    if (planting !== null) {
+      this.ctx.waitUntil(this.#answerPlanting(connection, planting));
+
+      return;
+    }
+
     const ask = isWords(message) ? readAsk(message) : null;
     const seat = seatOf(connection);
     const world = loadWorld(this.#sql);
@@ -1538,6 +1601,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     this.checkMentions(real);
     this.checkCoin(real);
     this.checkHolders(real);
+    this.checkBurns(real);
     this.checkShells(real);
     this.tendPearls(real);
     this.startWeighing(real);
@@ -2091,7 +2155,13 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       return null;
     }
 
-    const held = settleHeld(loadHeld(this.#sql, address), coins, real);
+    const held = settleHeld(
+      loadHeld(this.#sql, address),
+      coins,
+      real,
+      mayHaveBurned(this.#sql, address)
+    );
+
     saveHeld(this.#sql, address, held, real);
 
     return { holder: holderFrom(held, real) };
@@ -2130,6 +2200,20 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
       return seat?.wallet === address ? [{ seat, viewer }] : [];
     });
+  }
+
+  /** Has whoever swims as a wallet's fish swim as what it now makes of them. */
+  #wearAgain(address: string, holder: WornHolder | null): void {
+    for (const { seat, viewer } of this.#wearing(address)) {
+      if (holder === null) {
+        this.#wear(viewer, null, null, seat.plain);
+      } else {
+        const { hue, pattern } = seat;
+        this.#wear(viewer, address, holder, { hue, pattern });
+      }
+
+      tellOfWallet(viewer, {});
+    }
   }
 
   /** Takes a wallet's fish off every other page, as there is only one of it. */
@@ -2176,16 +2260,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         return;
       }
 
-      for (const { seat, viewer } of this.#wearing(address)) {
-        if (read.holder === null) {
-          this.#wear(viewer, null, null, seat.plain);
-        } else {
-          const { hue, pattern } = seat;
-          this.#wear(viewer, address, read.holder, { hue, pattern });
-        }
-
-        tellOfWallet(viewer, {});
-      }
+      this.#wearAgain(address, read.holder);
     };
 
     this.#holding = settle(look(), "Reading a holder's wallet failed.", () => {
@@ -2198,6 +2273,195 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   /** Waits for the wallet that is being read again, if one is. */
   async readHolders(): Promise<void> {
     await this.#holding;
+  }
+
+  /** The coin holders may burn to plant something, on a reef that lets them. */
+  #plantingCoin(): CoinSettings | null {
+    return isPlanting(this.env.PLANTING) ? this.#coinSettings() : null;
+  }
+
+  /**
+   * Answers what a page asked about planting. Only a holder who is a fish
+   * may plant, and it goes by where their fish is.
+   *
+   * What comes of it is a burn for the holder's own wallet to sign and send.
+   * The reef sends nothing, and takes no word of the page's for whether it
+   * was sent: it goes and looks, in `checkBurns`.
+   */
+  async #answerPlanting(connection: Connection, ask: PlantAsk): Promise<void> {
+    const seat = seatOf(connection);
+    const coin = this.#plantingCoin();
+    const world = loadWorld(this.#sql);
+
+    if (!isHolders(seat) || coin === null || world === null) {
+      return;
+    }
+
+    const real = Date.now();
+    const at = this.#now();
+    const why = this.#whyNotPlant(seat, ask.plant, real);
+
+    if (why !== null) {
+      tellOfPlant(connection, { why });
+
+      return;
+    }
+
+    // It is taken down before anything is waited for, so that two who ask in
+    // the same moment for the last bed of a kind are not both given it.
+    const id = crypto.randomUUID();
+    const near = fishAt(seat.fish, at, poseAt(world.creature, at));
+    const { wallet } = seat;
+    this.#readFor.set(seat.who, real);
+    takeOrder(this.#sql, { id, kind: ask.plant, near, wallet }, real);
+
+    const ready = await this.#readyBurn(coin, {
+      id,
+      kind: ask.plant,
+      wallet,
+    });
+
+    if (!ready.ok) {
+      endOrder(this.#sql, id);
+      tellOfPlant(connection, { why: PLANT_REFUSALS[ready.why] });
+
+      return;
+    }
+
+    readyOrder(this.#sql, id, ready.account);
+    tellOfPlant(connection, { sign: { wallet, wire: ready.wire } });
+  }
+
+  /** Why a holder may not plant something just now, or null if they may. */
+  #whyNotPlant(
+    { holder, wallet, who }: HoldersSeat,
+    kind: PlantKind,
+    real: number
+  ): string | null {
+    if (holder.coins < BURNS[kind]) {
+      return PLANT_REFUSALS.few;
+    }
+
+    if (leftOf(kind, roomOn(this.#sql)) === 0) {
+      return tellFull(kind);
+    }
+
+    if (ordersOf(this.#sql, wallet) >= ORDERS_AT_ONCE) {
+      return PLANT_REFUSALS.often;
+    }
+
+    return real - (this.#readFor.get(who) ?? 0) < WALLET_REST_MS
+      ? PLANT_REFUSALS.soon
+      : null;
+  }
+
+  /** Makes a burn ready to be signed, or says why it could not be. */
+  async #readyBurn(
+    { mint, rpcUrl }: CoinSettings,
+    order: Pick<OrderRow, "id" | "kind" | "wallet">
+  ): Promise<BurnReady> {
+    try {
+      return await prepareBurn(createRpc(rpcUrl, this.#solana ?? fetch), {
+        ...order,
+        mint,
+      });
+    } catch (error) {
+      console.warn(`A burn could not be made ready: ${whyOf(error)}`);
+
+      return { ok: false, why: "unread" };
+    }
+  }
+
+  /**
+   * Starts looking for a burn that was to plant something, if one is due to
+   * be looked for, and returns without waiting. It goes on while Kotako is
+   * asleep or paused, and where planting has been turned off since: coins
+   * that were burned for something are always given it.
+   */
+  checkBurns(real: number = Date.now()): boolean {
+    const coin = this.#coinSettings();
+
+    if (coin === null || this.#digging !== null) {
+      return false;
+    }
+
+    const order = nextOrder(this.#sql, real);
+
+    if (order === null) {
+      return false;
+    }
+
+    const dig = async (): Promise<void> => {
+      const signature = await findBurn(
+        createRpc(coin.rpcUrl, this.#solana ?? fetch),
+        { ...order, mint: coin.mint }
+      );
+
+      if (signature !== null) {
+        this.#plant(order, signature, real);
+      } else if (real - order.madeAt > LOOKED_FOR_MS) {
+        endOrder(this.#sql, order.id);
+      }
+    };
+
+    this.#digging = settle(dig(), "Looking for a burn failed.", () => {
+      this.#digging = null;
+    });
+
+    return true;
+  }
+
+  /** Waits for the burn that is being looked for, if one is. */
+  async findBurns(): Promise<void> {
+    await this.#digging;
+  }
+
+  /** Plants what a burn was for, in the free bed nearest to where its holder's fish was. */
+  #plant(order: OrderRow, signature: string, real: number): void {
+    const { id, kind, near, wallet } = order;
+    const bed = bedFor(kind, plantsOn(this.#sql), near);
+    const coins = BURNS[kind];
+    const held = loadHeld(this.#sql, wallet);
+    endOrder(this.#sql, id);
+
+    // One burn plants one thing. And a bed is always kept for an order, so
+    // there is one unless the beds were changed while it was being looked for.
+    if (bed === null || isPlanted(this.#sql, signature)) {
+      console.warn(`The burn ${signature} could not be planted.`);
+
+      return;
+    }
+
+    savePlant(this.#sql, { bed, coins, kind, real_at: real, signature });
+    // Whoever burned the last of their coins is a plain fish from here on,
+    // and is to hear of their plant all the same.
+    const planters = this.#wearing(wallet);
+
+    if (held !== null) {
+      // Burning is not selling, so the fish is as old as it was.
+      const left = heldAfterBurn(held, coins);
+      saveHeld(this.#sql, wallet, left, real);
+      this.#wearAgain(wallet, holderFrom(left, real));
+    }
+
+    const place = placeNear(bedAt(kind, bed) ?? near);
+
+    for (const { viewer } of planters) {
+      tellOfPlant(viewer, { planted: { kind, place } });
+    }
+
+    this.#publish();
+  }
+
+  /** What is planted on the reef, what may be, and the burns it took. */
+  readPlants(): PlantsPage {
+    return {
+      burned: coinsBurned(this.#sql),
+      burns: latestBurns(this.#sql, BURNS_SHOWN).map(burnSeen),
+      left: leftIn(roomOn(this.#sql)),
+      open: this.#plantingCoin() !== null,
+      plants: plantsOn(this.#sql),
+    };
   }
 
   /** Swaps the wallet shells are sent from, by its secret. Only tests do this. */
@@ -5699,6 +5963,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     forgetHeld(this.#sql, today - HELD_KEPT_MS);
     // Nor where the pearls were found from, nor who had those of long ago.
     prunePearls(this.#sql, today, today - PEARL_LOG_DAYS * REAL_DAY_MS);
+    // Nor an order for a burn that was never given to anyone to sign.
+    forgetUnready(this.#sql, real);
     this.#readFor.clear();
 
     return pruneTurns(this.#sql, today - TURN_LOG_DAYS * REAL_DAY_MS);
@@ -6046,6 +6312,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       display: world.display,
       home: world.home,
       letters: this.#lettersIn(),
+      planted: countPlants(this.#sql) || undefined,
       said: world.said,
       seed: world.seed,
       thought: loop.thought,

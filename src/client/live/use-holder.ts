@@ -3,9 +3,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WALLET_MESSAGE, wordsToSign } from "../../world/holder.ts";
 import type { WalletAsk, WornHolder } from "../../world/holder.ts";
 import { keep, kept } from "../kept.ts";
-import { listenForWallets, openWallet, signWords } from "../wallet/standard.ts";
+import {
+  keepWallet,
+  listenForWallets,
+  openWallet,
+  signWords,
+} from "../wallet/standard.ts";
 import type { StandardWallet, WalletAccount } from "../wallet/standard.ts";
-import type { WalletWord } from "./fish-messages.ts";
+import type { PlantWord, WalletWord } from "./fish-messages.ts";
+import { usePlanting } from "./use-planting.ts";
+import type { Planting } from "./use-planting.ts";
 
 /**
  * A holder's side of swimming as their wallet's fish: the wallets there are
@@ -27,12 +34,16 @@ export interface Holding {
   wear: (wallet: StandardWallet) => void;
   /** Goes back to the fish they were. */
   takeOff: () => void;
+  /** Burning some of the coin to plant something. */
+  planting: Planting;
 }
 
 /** What the connection to the reef has to tell it. */
 export interface HolderEar {
   /** What the reef said about a wallet. */
   hear: (word: WalletWord) => void;
+  /** What the reef said about planting something. */
+  hearPlant: (word: PlantWord) => void;
   /** The reef has a seat for this viewer, so a pass can be shown. */
   seated: () => void;
   /** Touch with the reef was lost. */
@@ -65,6 +76,13 @@ export const useHolder = (send: (text: string) => void): HolderSide => {
   const [busy, setBusy] = useState(false);
   const [word, setWord] = useState<string | null>(null);
   const signing = useRef<Signing | null>(null);
+
+  const {
+    hear: hearPlant,
+    lost: lostPlant,
+    planting,
+  } = usePlanting(send, wallets);
+
   // Whether the pass has been shown since the reef was last found.
   const shown = useRef(false);
 
@@ -95,6 +113,7 @@ export const useHolder = (send: (text: string) => void): HolderSide => {
             return;
           }
 
+          keepWallet(wallet);
           signing.current = { account, wallet };
           ask({ do: "begin" });
         } catch {
@@ -178,13 +197,17 @@ export const useHolder = (send: (text: string) => void): HolderSide => {
     shown.current = false;
     setHolder(null);
     giveUp(null);
-  }, [giveUp]);
+    lostPlant();
+  }, [giveUp, lostPlant]);
 
   return {
-    ear: useMemo(() => ({ hear, lost, seated }), [hear, lost, seated]),
+    ear: useMemo(
+      () => ({ hear, hearPlant, lost, seated }),
+      [hear, hearPlant, lost, seated]
+    ),
     holding: useMemo(
-      () => ({ busy, holder, takeOff, wallets, wear, word }),
-      [busy, holder, takeOff, wallets, wear, word]
+      () => ({ busy, holder, planting, takeOff, wallets, wear, word }),
+      [busy, holder, planting, takeOff, wallets, wear, word]
     ),
   };
 };

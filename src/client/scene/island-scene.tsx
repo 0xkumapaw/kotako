@@ -10,6 +10,7 @@ import type { PlaceId, Point } from "../../world/map.ts";
 import { PLACES, PLACE_IDS } from "../../world/map.ts";
 import { moonAt } from "../../world/moon.ts";
 import type { Resident } from "../../world/pages.ts";
+import type { PlantOnReef } from "../../world/plants.ts";
 import { tideAt } from "../../world/tide.ts";
 import type { ViewerState } from "../../world/viewer.ts";
 import { weatherAt } from "../../world/weather.ts";
@@ -107,6 +108,8 @@ interface IslandSceneProps {
    * the camera rides with it, what steers it and the pearl it can see.
    */
   visitors?: Pick<VisitorView, "fish" | "helm" | "pearl" | "riding" | "yours">;
+  /** What holders have planted on the reef. */
+  planted?: readonly PlantOnReef[];
   /**
    * Whom the camera follows, and over whose head `overhead` is hung: Kotako
    * unless it is the whale's calf.
@@ -456,6 +459,7 @@ export const IslandScene = ({
   overhead,
   covered = 0,
   visitors,
+  planted,
   follows,
   onTap,
   room: visit = null,
@@ -476,6 +480,7 @@ export const IslandScene = ({
   const wearing = useRef(face);
   const room = useRef(covered);
   const visiting = useRef(visitors);
+  const growing = useRef(planted);
   const following = useRef(follows);
   const tap = useRef(onTap);
   const looking = useRef(visit);
@@ -498,6 +503,10 @@ export const IslandScene = ({
   useEffect(() => {
     visiting.current = visitors;
   }, [visitors]);
+
+  useEffect(() => {
+    growing.current = planted;
+  }, [planted]);
 
   useEffect(() => {
     following.current = follows;
@@ -632,6 +641,7 @@ export const IslandScene = ({
           ...seaSky,
           hour,
           kotako,
+          planted: growing.current,
           visitors: visitorsAt(visiting.current, kotako.at, now),
         },
         time / MS_PER_SECOND,

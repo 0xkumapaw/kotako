@@ -115,6 +115,11 @@
     // empty there is no hunt, and nothing is hidden or sent.
     "PEARL_SOL": "0.05",
     "PEARLS_A_DAY": "10",
+    // Whether holders of the coin may burn some of it to plant something on
+    // the reef for good: "on", or anything else for not. Their own wallet
+    // sends the burn, and needs nothing of the reef's. With it off, what is
+    // planted already stays.
+    "PLANTING": "on",
     // The post office Kotako writes to other creatures through, and the
     // domain Kotako is on its roster as. They do nothing until Kotako's key
     // is set, with `wrangler secret put MAIL_KEY`: the private half of the

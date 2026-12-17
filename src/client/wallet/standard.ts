@@ -1,4 +1,5 @@
 import { encodeBase58 } from "../../server/solana/base58.ts";
+import { keep, kept } from "../kept.ts";
 
 /**
  * The wallets in the visitor's browser, found by the Wallet Standard, which
@@ -6,13 +7,19 @@ import { encodeBase58 } from "../../server/solana/base58.ts";
  * it is ready, and each wallet puts itself forward. It is a few lines, so it
  * is written out here and not brought in.
  *
- * The one thing asked of a wallet is that it sign some words. A page can ask
- * a wallet for a transaction too, and nothing here does.
+ * Two things are asked of a wallet. One is that it sign some words, which
+ * shows whose it is and moves nothing. The other is asked only of a holder
+ * who has said they want to plant something: that it sign and send a burn
+ * the reef made ready, which the wallet shows its owner first.
  */
 
 const CONNECT = "standard:connect";
 const SIGN = "solana:signMessage";
+const SEND = "solana:signAndSendTransaction";
 const SOLANA = "solana:";
+
+/** The one Solana the reef's coin is on. */
+const CHAIN = "solana:mainnet";
 
 const REGISTER = "wallet-standard:register-wallet";
 const READY = "wallet-standard:app-ready";
@@ -34,6 +41,13 @@ export interface StandardWallet {
       signMessage: (asked: {
         account: WalletAccount;
         message: Uint8Array;
+      }) => Promise<readonly { signature: Uint8Array }[]>;
+    };
+    readonly [SEND]?: {
+      signAndSendTransaction: (asked: {
+        account: WalletAccount;
+        chain: string;
+        transaction: Uint8Array;
       }) => Promise<readonly { signature: Uint8Array }[]>;
     };
   };
@@ -115,4 +129,58 @@ export const signWords = async (
   const signature = signed?.[0]?.signature;
 
   return signature === undefined ? null : encodeBase58(signature);
+};
+
+/** What the name of the wallet a holder last signed with is kept as. */
+const KEPT_AS = "kotako.wallet";
+
+/** Keeps which wallet a holder signs with, so that it is the one asked to burn. */
+export const keepWallet = ({ name }: StandardWallet): void => {
+  keep(KEPT_AS, name);
+};
+
+/** What came of asking a wallet to send something. */
+export type SentBy = "sent" | "refused" | "elsewhere" | "unable";
+
+/** Bytes written in base 64. */
+const bytesIn = (wire: string): Uint8Array =>
+  Uint8Array.from(atob(wire), (letter) => letter.codePointAt(0) ?? 0);
+
+/**
+ * Has a holder's wallet sign and send a transaction, given whole in base 64.
+ * It is asked of the wallet they signed with, and of the very account the
+ * transaction is for: where the wallet does not show that one, nothing is.
+ */
+export const sendFrom = async (
+  wallets: readonly StandardWallet[],
+  address: string,
+  wire: string
+): Promise<SentBy> => {
+  const name = kept(KEPT_AS);
+  const wallet = wallets.find((each) => each.name === name) ?? wallets[0];
+  const send = wallet?.features[SEND];
+
+  if (wallet === undefined || send === undefined) {
+    return "unable";
+  }
+
+  try {
+    const opened = await wallet.features[CONNECT]?.connect();
+
+    const account = opened?.accounts.find((each) => each.address === address);
+
+    if (account === undefined) {
+      return "elsewhere";
+    }
+
+    const sent = await send.signAndSendTransaction({
+      account,
+      chain: CHAIN,
+      transaction: bytesIn(wire),
+    });
+
+    return sent.length > 0 ? "sent" : "refused";
+  } catch {
+    return "refused";
+  }
 };

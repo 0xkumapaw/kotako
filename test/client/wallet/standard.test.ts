@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  keepWallet,
   listenForWallets,
   openWallet,
+  sendFrom,
   signWords,
 } from "../../../src/client/wallet/standard.ts";
 import type { StandardWallet } from "../../../src/client/wallet/standard.ts";
@@ -75,5 +77,46 @@ describe("asking a wallet", () => {
     expect(await openWallet(wallet)).toBeNull();
     expect(await openWallet(USELESS)).toBeNull();
     expect(await signWords(USELESS, { address: "a" }, "words")).toBeNull();
+  });
+});
+
+describe("having a wallet send a burn", () => {
+  const WIRE = btoa("a burn");
+
+  it("asks the wallet its holder signed with, for the account it is for", async () => {
+    const first = pretendWallet("First");
+    const second = pretendWallet("Second");
+    const wallets = [first.wallet, second.wallet];
+    keepWallet(second.wallet);
+    const came = await sendFrom(wallets, "a-wallet", WIRE);
+    localStorage.clear();
+    // With nothing kept, the first there is has to do.
+    await sendFrom(wallets, "a-wallet", WIRE);
+
+    expect(came).toBe("sent");
+    expect([first.sent, second.sent]).toStrictEqual([[WIRE], [WIRE]]);
+  });
+
+  it("asks nothing of one that shows another account, or cannot send", async () => {
+    const other = pretendWallet("Other", {
+      accounts: [{ address: "another" }],
+    });
+
+    const signsOnly = pretendWallet("Signs only", { sends: false });
+
+    expect(await sendFrom([other.wallet], "a-wallet", WIRE)).toBe("elsewhere");
+    expect(await sendFrom([signsOnly.wallet], "a-wallet", WIRE)).toBe("unable");
+    expect(await sendFrom([], "a-wallet", WIRE)).toBe("unable");
+    expect(other.sent).toStrictEqual([]);
+  });
+
+  it("is refused when its owner says no, or it gives nothing back", async () => {
+    const came = await Promise.all(
+      [{ refuses: true }, { silent: true }].map((manner) =>
+        sendFrom([pretendWallet("Firm", manner).wallet], "a-wallet", WIRE)
+      )
+    );
+
+    expect(came).toStrictEqual(["refused", "refused"]);
   });
 });

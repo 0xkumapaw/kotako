@@ -1,6 +1,7 @@
 import type { GiftFate, GiftKind } from "./gifts.ts";
 import type { Mount, Piece, Spot } from "./home.ts";
 import type { PlaceId } from "./map.ts";
+import type { PlantKind, PlantOnReef } from "./plants.ts";
 import type { WorldEventKind } from "./world.ts";
 
 /**
@@ -275,4 +276,29 @@ export interface ShellsPage {
   total: number;
   /** How much SOL they come to, all together. */
   sol: number;
+}
+
+/** One burn that planted something, as anyone may see it. */
+export interface Burn {
+  /** The name it goes by on Solana, which is the way to look it up. */
+  signature: string;
+  kind: PlantKind;
+  /** How many coins were burned. */
+  coins: number;
+  /** The midnight, UTC, that its day began at, in real time. */
+  day: number;
+}
+
+/** What holders have planted on the reef, and what may be planted now. */
+export interface PlantsPage {
+  /** Whether anything can be planted on this reef just now. */
+  open: boolean;
+  /** Everything planted, oldest first. */
+  plants: PlantOnReef[];
+  /** How many more of each kind there is room for. */
+  left: Record<PlantKind, number>;
+  /** The latest burns, newest first. */
+  burns: Burn[];
+  /** How many coins have been burned for what is planted, in all. */
+  burned: number;
 }

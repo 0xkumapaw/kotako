@@ -165,15 +165,35 @@ export const signFor = async (
   };
 };
 
+/** How many bytes a signature is. */
+const SIGNATURE_BYTES = 64;
+
+/**
+ * The whole of a transaction that somebody else is to sign and pay for, in
+ * base 64, with nothing yet where their signature goes.
+ */
+export const unsignedFor = (
+  payer: string,
+  instructions: readonly Instruction[],
+  blockhash: string
+): string =>
+  btoa(
+    String.fromCodePoint(
+      ...shortLength(1),
+      ...new Uint8Array(SIGNATURE_BYTES),
+      ...messageFor(payer, instructions, blockhash)
+    )
+  );
+
 /** What the system's own program is told, to move SOL from one wallet to another. */
 const MOVE = 2;
 
 const U32_BYTES = 4;
-const U64_BYTES = 8;
+export const U64_BYTES = 8;
 const BYTE = 256n;
 
 /** A whole number in so many bytes, smallest first. */
-const littleEndian = (value: bigint, bytes: number): number[] => {
+export const littleEndian = (value: bigint, bytes: number): number[] => {
   const written: number[] = [];
   let left = value;
 

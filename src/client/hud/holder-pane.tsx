@@ -6,7 +6,8 @@ import type { PearlWord } from "../live/fish-messages.ts";
 import type { Holding } from "../live/use-holder.ts";
 import type { StandardWallet } from "../wallet/standard.ts";
 import { tellWaiting } from "./pearl-line.tsx";
-import { FOCUS, ICON, KEY } from "./surface.ts";
+import { PlantPane } from "./plant-pane.tsx";
+import { FOCUS, ICON, KEY, SMALL_KEY } from "./surface.ts";
 import { Tip } from "./tip.tsx";
 
 /**
@@ -30,8 +31,6 @@ export const tellHolder = ({ days, kind }: WornHolder): string => {
 
   return `You are ${what}, ${days} ${days === 1 ? "day" : "days"} old.`;
 };
-
-const SMALL_KEY = `pane-key bg-foam/15 rounded-full px-3 py-1.5 text-sm/5 font-bold disabled:opacity-50 ${FOCUS}`;
 
 interface HolderKeyProps {
   open: boolean;
@@ -106,11 +105,15 @@ interface HolderPaneProps {
 
 /** What there is for a holder: their fish, or the wallets to swim as. */
 export const HolderPane = ({
-  holding: { busy, holder, takeOff, wallets, wear, word },
+  holding: { busy, holder, planting, takeOff, wallets, wear, word },
   pearl,
 }: HolderPaneProps) => {
   const waiting =
     pearl === null || holder === null ? null : tellWaiting(pearl, holder);
+
+  // Whoever burned the last of their coins is a plain fish by the time what
+  // they planted comes up, and hears of it here.
+  const plain = planting.word ?? invite(wallets);
 
   return (
     <div className="flex max-w-72 flex-col items-center gap-2">
@@ -121,10 +124,13 @@ export const HolderPane = ({
             : CAME_OF_IT
         }
       >
-        {word ?? (holder === null ? invite(wallets) : tellHolder(holder))}
+        {word ?? (holder === null ? plain : tellHolder(holder))}
       </output>
       {waiting === null ? null : (
         <p className="text-center text-sm/5 text-pretty">{waiting}</p>
+      )}
+      {holder === null ? null : (
+        <PlantPane holder={holder} planting={planting} />
       )}
       <div className="flex flex-wrap justify-center gap-2">
         {holder === null ? (

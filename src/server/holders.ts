@@ -196,11 +196,15 @@ export interface Held {
  * does: it begins again from then. One low reading is not believed by
  * itself, since a server that has fallen behind gives them, so a wallet has
  * to be found down twice, and is taken to hold what it did until it is.
+ *
+ * Coins burned to plant something on the reef are not sold. `burning` is how
+ * many may have been that the reef has yet to hear of.
  */
 export const settleHeld = (
   kept: Held | null,
   coins: number,
-  real: number
+  real: number,
+  burning = 0
 ): Held | null => {
   if (kept === null) {
     return coins > 0
@@ -208,7 +212,7 @@ export const settleHeld = (
       : null;
   }
 
-  if (coins >= kept.most * (1 - SOLD_SHARE)) {
+  if (coins >= kept.most * (1 - SOLD_SHARE) - burning) {
     return {
       ...kept,
       coins,
@@ -220,6 +224,18 @@ export const settleHeld = (
   return kept.falling
     ? settleHeld(null, coins, real)
     : { ...kept, falling: true };
+};
+
+/**
+ * What is kept of a wallet once the reef has heard of a burn of its coins:
+ * it is as old as it was, with that much less. Null if that was all of them.
+ */
+export const heldAfterBurn = (kept: Held, burned: number): Held | null => {
+  const most = kept.most - burned;
+
+  return most > 0
+    ? { ...kept, coins: Math.min(kept.coins, most), falling: false, most }
+    : null;
 };
 
 /** The holder a wallet makes of its visitor, or null for one with nothing in it. */

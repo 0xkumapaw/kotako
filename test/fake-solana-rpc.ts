@@ -52,19 +52,29 @@ export interface FakeChain {
   refusing: string | null;
   /** What has become of each transaction, by its signature. */
   statuses: Record<string, Json>;
+  /** Everything settled that a wallet did with its coins, latest first. */
+  done: Done[];
 }
 
-export interface Question {
-  method: string;
-  params: Json[];
+/** A settled transaction that a wallet sent by itself. */
+export interface Done {
+  signature: string;
+  /** The words written in it, if any. */
+  memo: string | null;
+  /** The whole of it, read out. */
+  transaction: Json;
 }
+
+/** The program that keeps the pretend coin. */
+export const COIN_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+
+/** The accounts a wallet has of it, as many as it is asked for. */
+export const ACCOUNTS = [
+  "BzBEK8eeTv4n9ZzyQjnt1b9xXEZHKzdUDxTShdr5bN1L",
+  "EvnKAeLkifQnPRenj5szrsLKxyX7VXfRyPyHmD6o17GP",
+];
 
 const DECIMALS = 6;
-const LAMPORTS_A_SOL = 1_000_000_000;
-const LARGEST = 20;
-
-/** How many blocks a transaction is good for after the block it names. */
-export const BLOCKS_GOOD_FOR = 150;
 
 const amount = (coins: number) => ({
   amount: String(Math.round(coins * 10 ** DECIMALS)),
@@ -72,6 +82,49 @@ const amount = (coins: number) => ({
   uiAmount: coins,
   uiAmountString: String(coins),
 });
+
+/** A burn of so many coins by a wallet, with some words written beside it. */
+export const burnOf = (
+  burned: { coins: number; memo: string; mint: string; wallet: string },
+  signature: string
+): Done => ({
+  memo: `[${burned.memo.length}] ${burned.memo}`,
+  signature,
+  transaction: {
+    meta: { err: null },
+    transaction: {
+      message: {
+        instructions: [
+          {
+            parsed: {
+              info: {
+                account: ACCOUNTS[0] ?? "",
+                authority: burned.wallet,
+                mint: burned.mint,
+                tokenAmount: amount(burned.coins),
+              },
+              type: "burnChecked",
+            },
+            programId: COIN_PROGRAM,
+          },
+          { parsed: burned.memo, program: "spl-memo" },
+        ],
+      },
+    },
+    version: "legacy",
+  },
+});
+
+export interface Question {
+  method: string;
+  params: Json[];
+}
+
+const LAMPORTS_A_SOL = 1_000_000_000;
+const LARGEST = 20;
+
+/** How many blocks a transaction is good for after the block it names. */
+export const BLOCKS_GOOD_FOR = 150;
 
 const valued = (value: Json): Json => ({
   context: { apiVersion: "4.5.0", slot: 1 },
@@ -139,6 +192,17 @@ const answerTo = (chain: FakeChain, { method, params }: Question): Json => {
       return "sent";
     }
 
+    case "getSignaturesForAddress": {
+      return chain.done.map(({ memo, signature }) => ({ memo, signature }));
+    }
+
+    case "getTransaction": {
+      return (
+        chain.done.find(({ signature }) => signature === params[0])
+          ?.transaction ?? null
+      );
+    }
+
     case "getTokenAccountsByOwner": {
       const [wallet] = params;
       const held = isText(wallet) ? chain.held[wallet] : undefined;
@@ -148,8 +212,9 @@ const answerTo = (chain: FakeChain, { method, params }: Question): Json => {
           (coins, index) => ({
             account: {
               data: { parsed: { info: { tokenAmount: amount(coins) } } },
+              owner: COIN_PROGRAM,
             },
-            pubkey: `treasury-account-${index}`,
+            pubkey: ACCOUNTS[index] ?? "",
           })
         )
       );
@@ -216,6 +281,7 @@ export const createFakeSolana = (
       accounts: [],
       blockhash: "7Jwz6CkR4rYxw8gPRcVpCpXWyQSRPk9nzTUY3srAqfGw",
       busy: [],
+      done: [],
       height: 1000,
       held: {},
       lamports: {},

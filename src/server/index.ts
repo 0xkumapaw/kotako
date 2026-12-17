@@ -125,6 +125,10 @@ const answer = async (
       return page(await kotako.readShells());
     }
 
+    case "/api/plants": {
+      return page(await kotako.readPlants());
+    }
+
     case X_CALLBACK: {
       return await finishSignIn(url, kotako);
     }

@@ -23,6 +23,7 @@ import { FIRST_HOME, wear } from "../../world/home.ts";
 import type { Displayed, Room } from "../../world/home.ts";
 import type { Point } from "../../world/map.ts";
 import type { Resident } from "../../world/pages.ts";
+import type { PlantOnReef } from "../../world/plants.ts";
 import type { ViewerState } from "../../world/viewer.ts";
 import type { Weather } from "../../world/weather.ts";
 import type { Year } from "../../world/year.ts";
@@ -49,6 +50,7 @@ import { grassMaterial, growGrass } from "./grass.ts";
 import { TIDE_REACH, createGround } from "./ground.ts";
 import type { Ear } from "./hearing.ts";
 import { METRES_PER_UNIT, toGround, toMap } from "./island.ts";
+import { createForm, toGeometry } from "./kit.ts";
 import { createKotako } from "./kotako.ts";
 import { SHED, TARP, hauntWatchedFrom } from "./layout.ts";
 import { createLife } from "./life.ts";
@@ -59,6 +61,7 @@ import { LAMP_GLASS } from "./palette.ts";
 import type { Rgb } from "./palette.ts";
 import { createPicture } from "./picture.ts";
 import type { Moment } from "./picture.ts";
+import { buildPlanted } from "./planted.ts";
 import { QUALITIES } from "./quality.ts";
 import type { Tier } from "./quality.ts";
 import { clearingsFor } from "./rovers.ts";
@@ -112,6 +115,8 @@ export interface View {
   tide: number;
   /** The moon as it is tonight. */
   moon: MoonFace;
+  /** What holders have planted, where anything has been. */
+  planted?: readonly PlantOnReef[];
   /** The fish visitors swim as, where there are any. */
   visitors?: VisitorView;
   /**
@@ -361,6 +366,23 @@ export const createStage = (
     emissiveIntensity: 0,
     vertexColors: true,
   });
+
+  // What holders have planted, which is set out again when there is more.
+  const planted = new Mesh(toGeometry(createForm()), matte);
+  planted.receiveShadow = true;
+  planted.castShadow = true;
+  planted.visible = false;
+  scene.add(planted);
+  let plants: View["planted"];
+
+  const setOut = (next: View["planted"]): void => {
+    if (next !== plants) {
+      plants = next;
+      planted.geometry.dispose();
+      planted.geometry = toGeometry(buildPlanted(ground, next ?? []));
+      planted.visible = next !== undefined && next.length > 0;
+    }
+  };
 
   const glass = new Mesh(scenery.glass, lit);
 
@@ -798,6 +820,7 @@ export const createStage = (
       fit();
       moveOver(elapsed);
       placeKotako(view, seconds, elapsed);
+      setOut(view.planted);
 
       const about = whalesAt(seconds, view.hour, view.calf);
 
@@ -936,6 +959,7 @@ export const createStage = (
         terrain,
         things,
         growth,
+        planted,
         kotako.group,
       ]);
 

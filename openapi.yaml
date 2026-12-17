@@ -46,7 +46,7 @@ info:
 
     A WebSocket, in the form the [Agents SDK](https://developers.cloudflare.com/agents/) gives its clients. The viewer connects with `useAgent`, from `agents/react`. On connecting it is sent the state of the world, and a message of the form `{ "type": "kotako:clock", "now": … }` to set its clock by. After that it is sent the whole state again whenever something changes.
 
-    A viewer may send one thing back: what it asks of the fish its visitor swims as, `{ "type": "kotako:ask", "do": … }`, where `do` is `join`, `leave`, `follow`, `bubbles`, `loop`, `nudge`, `glass` or `swim`, and a swim carries `to`, a point on the map. On a reef with a coin it may also ask about a wallet, `{ "type": "kotako:wallet", "do": … }`, where `do` is `begin`, `prove` with an `address` and a `signature` of the words it was given, `again` with a `pass` or `forget`, and it is answered as `{ "type": "kotako:wallet", "once": …, "pass": …, "holder": …, "why": … }`. Nothing else it sends is listened to, and none of it changes the world. The fish are sent as `{ "type": "kotako:fish", "fish": [ … ] }`, and the viewer is told which is its own as `{ "type": "kotako:you", "id": …, "why": …, "glass": … }`. `kotako` is the only name there is. See [Following the world](/docs/viewer/live) for what the state holds.
+    A viewer may send one thing back: what it asks of the fish its visitor swims as, `{ "type": "kotako:ask", "do": … }`, where `do` is `join`, `leave`, `follow`, `bubbles`, `loop`, `nudge`, `glass` or `swim`, and a swim carries `to`, a point on the map. On a reef with a coin it may also ask about a wallet, `{ "type": "kotako:wallet", "do": … }`, where `do` is `begin`, `prove` with an `address` and a `signature` of the words it was given, `again` with a `pass` or `forget`, and it is answered as `{ "type": "kotako:wallet", "once": …, "pass": …, "holder": …, "why": … }`. A holder's page may ask to plant something, `{ "type": "kotako:plant", "do": … }`, where `do` is `plant` and `plant` is one of `coral`, `anemone`, `clam` and `arch`, and it is answered as `{ "type": "kotako:plant", "sign": …, "planted": …, "why": … }`. Nothing else it sends is listened to, and none of it changes the world. The fish are sent as `{ "type": "kotako:fish", "fish": [ … ] }`, and the viewer is told which is its own as `{ "type": "kotako:you", "id": …, "why": …, "glass": … }`. `kotako` is the only name there is. See [Following the world](/docs/viewer/live) for what the state holds.
 
     # Where it is written
 
@@ -418,6 +418,40 @@ paths:
                   - signature: 2suyp15TUn7xbGfVjPmZ9VRvUeTo8FAKffjthhmpkjtjKfXZJcwdV9BFh33BrkmRvFND87MqvovUDcGxySjEn9U
                     sol: 0.02
                     day: 1796774400000
+
+  /api/plants:
+    get:
+      operationId: readPlants
+      tags: [Reading]
+      summary: What holders have planted
+      description: |
+        Everything holders have planted on the reef by [burning some of its coin](/docs/running/coin#burning-to-plant), what there is still room for, and the burns themselves, newest first, by the name each goes by on Solana.
+
+        It does not say whose wallet a burn was from, and it gives the day and not the hour. A burn that Solana has not settled for good is not in it. A reef with no coin, or with planting off and nothing planted, answers with none.
+      responses:
+        "200":
+          description: What is planted and what may be.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlantsPage"
+              example:
+                open: true
+                plants:
+                  - id: 1
+                    kind: coral
+                    bed: 14
+                left:
+                  coral: 319
+                  anemone: 160
+                  clam: 80
+                  arch: 40
+                burns:
+                  - signature: 2suyp15TUn7xbGfVjPmZ9VRvUeTo8FAKffjthhmpkjtjKfXZJcwdV9BFh33BrkmRvFND87MqvovUDcGxySjEn9U
+                    kind: coral
+                    coins: 10000
+                    day: 1796774400000
+                burned: 10000
 
   /api/admin:
     get:
@@ -1321,6 +1355,75 @@ components:
         sol:
           type: number
           description: How much SOL all of them come to.
+
+    PlantKind:
+      type: string
+      enum: [coral, anemone, clam, arch]
+
+    PlantOnReef:
+      type: object
+      description: Something a holder planted.
+      required: [id, kind, bed]
+      properties:
+        id:
+          type: integer
+          description: Its number, counting from the first thing planted. What it looks like comes from this.
+        kind:
+          $ref: "#/components/schemas/PlantKind"
+        bed:
+          type: integer
+          description: Which of the beds for its kind it is in, counting from 0. They are listed in `src/world/beds.ts`.
+
+    Burn:
+      type: object
+      description: One burn of the coin that planted something, once Solana had settled it for good.
+      required: [signature, kind, coins, day]
+      properties:
+        signature:
+          type: string
+          description: The name the burn goes by on Solana, which is the way to look it up.
+        kind:
+          $ref: "#/components/schemas/PlantKind"
+        coins:
+          type: number
+          description: How many coins were burned.
+        day:
+          type: integer
+          description: The day it was planted, as the real time, in milliseconds, of the midnight UTC that day began at. The hour is left out.
+
+    PlantsPage:
+      type: object
+      required: [open, plants, left, burns, burned]
+      properties:
+        open:
+          type: boolean
+          description: Whether holders may plant anything on this reef just now.
+        plants:
+          type: array
+          description: Everything planted, oldest first.
+          items:
+            $ref: "#/components/schemas/PlantOnReef"
+        left:
+          type: object
+          description: How many more of each kind there is room for.
+          required: [coral, anemone, clam, arch]
+          properties:
+            coral:
+              type: integer
+            anemone:
+              type: integer
+            clam:
+              type: integer
+            arch:
+              type: integer
+        burns:
+          type: array
+          description: The latest 50 burns, newest first.
+          items:
+            $ref: "#/components/schemas/Burn"
+        burned:
+          type: number
+          description: How many coins have been burned for what is planted, in all.
 
     GiftTaken:
       type: object

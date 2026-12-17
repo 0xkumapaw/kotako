@@ -82,7 +82,7 @@ The fish gets older the longer the coin is held, and at each age it is a little 
 | 30 days | It is marked: bands, a manta's patches, or another row of a whale shark's spots |
 | 90 days | Its markings turn gold |
 
-The days are counted from when the reef first sees the wallet, and not from when the coin was bought. Buying more never makes a fish younger. Selling does: once the wallet has been found more than one percent below the most it has held, twice over, the days begin again. Sending the coin to another wallet counts as selling it.
+The days are counted from when the reef first sees the wallet, and not from when the coin was bought. Buying more never makes a fish younger. Selling does: once the wallet has been found more than one percent below the most it has held, twice over, the days begin again. Sending the coin to another wallet counts as selling it. [Burning some to plant something](#planting-something) does not: the fish is as old as it was, though what is left may make it another kind of fish.
 
 A wallet's fish is the same colour wherever it is signed in from, and there is only one of it: signing in from a second page takes it off the first. The wallet signs once, and the page is given a pass that stands in for it for thirty days from each visit. **Be a plain fish** gives the pass up.
 
@@ -112,9 +112,17 @@ Pearls are let go one at a time through the day, going round every place of the 
 
 Where a pearl lies is never sent to a page before its fish can see it. It is the server that says where a fish is and that it has reached one, by the same arithmetic every viewer uses, so a page cannot say so for itself. Kotako is told nothing of the hunt.
 
+## Planting something
+
+On a reef that [lets holders plant](/docs/running/coin#burning-to-plant), the wallet's part of the pane has **Plant something**. It lists a coral, a sea anemone, a giant clam and a rock arch, with how much of the coin each takes and how many more there is room for. Pick one, and the pane says what it means before anything else is done: the coins are burned, which is for good, and nobody can give them back. Only then is the wallet asked, and it shows the burn to its owner before sending it.
+
+What was burned for comes up near the fish about half a minute later, in the nearest spot that is free. It is there for good, and everyone sees it. No name is put to it.
+
+If the wallet says no, nothing is burned and nothing is planted. If the page is shut after the wallet has sent it, the plant comes up by itself.
+
 ## Nothing a fish sends is words
 
-All a page can send the reef is which of a few things its fish is to do, for a swim or a turn, a point on the map, and for a holder, a wallet's address with what it signed. The server reads that, keeps a point on the map, checks a signature, and passes over anything else. So nothing a visitor writes can reach Kotako this way, and the stranger's words that do reach it, from [gifts](/docs/mind/gifts) and [X](/docs/mind/x), are still checked as they always were.
+All a page can send the reef is which of a few things its fish is to do, for a swim or a turn, a point on the map, and for a holder, a wallet's address with what it signed and which of four things to plant. The server reads that, keeps a point on the map, checks a signature, and passes over anything else. So nothing a visitor writes can reach Kotako this way, and the stranger's words that do reach it, from [gifts](/docs/mind/gifts) and [X](/docs/mind/x), are still checked as they always were.
 
 Who a fish is, to the server, is the day's mark for the address it came from, which is how [gifts](/docs/mind/gifts#there-are-no-accounts) are counted too. That mark is kept with what the fish did for a day, to count its sea glass, and then let go. It is never sent to anyone.
 
@@ -125,5 +133,7 @@ The mark is kept with a pearl as well until the day is over, to hold a network t
 `src/world/fish.ts` holds what the server and the viewer share: what a fish is, where it is at a moment and what Kotako is told it did. `src/server/fishes.ts` reads what a page asks and says whether it may be done, `src/server/db/fish.ts` keeps what the fish did, and the Durable Object's `onMessage` puts the two together. In the viewer, `src/client/scene/visitors.ts` draws the fish and `src/client/hud/fish-keys.tsx` is its pane. `src/client/scene/helm.ts` steers the visitor's own, by `src/client/hud/use-keys.ts` and `src/client/hud/stick.tsx`, and `src/client/scene/camera.ts` rides with it.
 
 For the pearl hunt, `src/world/pearl.ts` has who may look and how near is near, `src/server/pearls.ts` hides the pearls and says who has come up to one, and `src/server/db/pearls.ts` keeps them. `src/client/hud/pearl-line.tsx` says how it is going.
+
+For planting, `src/world/plants.ts` has what there is, and what each takes, and `src/world/beds.ts` where they can go. `src/server/jobs/burn.ts` makes a burn ready and finds it again, `src/server/planting.ts` has the rules and `src/server/db/plants.ts` keeps what is planted. In the viewer, `src/client/hud/plant-pane.tsx` is its part of the pane, `src/client/live/use-planting.ts` has the wallet send the burn, and `src/client/scene/planted.ts` draws what came of it.
 
 For a holder's fish, `src/world/holder.ts` has the kinds, how much each takes and the words a wallet signs. `src/server/holders.ts` checks what was signed and counts the days, and `src/server/db/holders.ts` keeps them. In the viewer, `src/client/wallet/standard.ts` finds the browser's wallets, `src/client/live/use-holder.ts` has one sign, and `src/client/scene/holder-fish.ts` has the builds.
