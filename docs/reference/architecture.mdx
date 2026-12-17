@@ -158,6 +158,7 @@ Everything is in the Durable Object's SQLite storage. Each step of a turn is sav
 | `mail_out` | The letters Kotako has written, and what became of each |
 | `seal` | The secret that visitors' cookies are signed with, and that the [marks for where gifts were sent from](/docs/mind/gifts#what-is-kept-of-an-address) are made with. The world makes its own, and it never leaves this database |
 | `coin` | What was last read of the reef's coin from Solana, and when: one row |
+| `holders` | The wallets visitors have shown to be theirs, how much of the coin each holds and since when. Shown to nobody |
 | `shells` | Each shell owed for a kept gift: the address, how much, where its sending has got to and the name the sending goes by |
 | `watch` | The trouble the watch last sent word of, if it has not yet said that all is well |
 | `pause` | When whoever runs Kotako paused it, while it is paused |
@@ -169,7 +170,7 @@ Pictures are not in SQLite. They are in the R2 bucket, by key.
 
 Most of the design is about what is allowed to cross from one part to another.
 
-- **Browser to server:** nothing from a visitor, but for leaving a gift and swimming as a fish. On the live connection the server listens for nothing but what a visitor asks of their fish, which is one of a few things to do and never words, and every other request of a visitor's only reads. [The admin page](/docs/running/admin) is the one other thing that changes anything from a browser, and every request of its own carries the admin secret. A browser that X sends back from a sign-in cannot carry it, so it carries a ticket that the admin's own request made a moment before, which is good once.
+- **Browser to server:** nothing from a visitor, but for leaving a gift and swimming as a fish. On the live connection the server listens for nothing but what a visitor asks of their fish, which is one of a few things to do and never words, and a holder's proof that a wallet is theirs, and every other request of a visitor's only reads. [The admin page](/docs/running/admin) is the one other thing that changes anything from a browser, and every request of its own carries the admin secret. A browser that X sends back from a sign-in cannot carry it, so it carries a ticket that the admin's own request made a moment before, which is good once.
 - **Browser to the docs' assistant:** a question, which goes to the model that answers it and nowhere else. It never reaches the world or the mind.
 - **Server to viewer:** one small state, and the pages when asked for.
 - **Server to the mind:** a few plain lines about the world each turn. No picture, and no text a stranger wrote that has not been cut to length and checked.

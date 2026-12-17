@@ -11,6 +11,7 @@ import {
   isGesture,
   isNearKotako,
   lookOf,
+  nameOfFish,
   onMap,
 } from "../../src/world/fish.ts";
 import type { VisitorFish } from "../../src/world/fish.ts";
@@ -23,6 +24,7 @@ const swimming = (fish: Partial<VisitorFish> = {}): VisitorFish => ({
   follows: false,
   from: { x: 100, y: 100 },
   gesture: null,
+  holder: null,
   hue: 0.5,
   id: "fish-one",
   pattern: 0,
@@ -35,6 +37,16 @@ describe("what a fish can do", () => {
   it("is one of four things, and nothing else", () => {
     expect(GESTURES.every(isGesture)).toBeTruthy();
     expect(isGesture("say")).toBeFalsy();
+  });
+});
+
+describe("what a fish is called", () => {
+  it("is by its colour, and by its kind where that can be seen", () => {
+    expect([
+      nameOfFish(0.62, null),
+      nameOfFish(0.62, { age: 1, kind: "reef_fish" }),
+      nameOfFish(0.62, { age: 1, kind: "whale_shark" }),
+    ]).toStrictEqual(["blue fish", "blue fish", "blue whale shark"]);
   });
 });
 

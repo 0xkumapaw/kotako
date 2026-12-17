@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { FishPad, FishSwitch } from "../../../src/client/hud/fish-keys.tsx";
 import type { You } from "../../../src/client/live/fish-messages.ts";
+import type { Holding } from "../../../src/client/live/use-holder.ts";
 import type { FishAsk } from "../../../src/world/fish.ts";
 import { draw, press, settle, withPage } from "../page.ts";
 import { named, wordsOf } from "./on-the-page.ts";
@@ -63,7 +64,13 @@ describe("what a fish can do", () => {
     const { ask } = asking();
 
     const within = await draw(
-      <FishPad ask={ask} onRide={NOTHING} riding={false} you={NOBODY} />
+      <FishPad
+        ask={ask}
+        holding={null}
+        onRide={NOTHING}
+        riding={false}
+        you={NOBODY}
+      />
     );
 
     expect(within.querySelector("section")).toBeNull();
@@ -73,7 +80,13 @@ describe("what a fish can do", () => {
     const { ask, asked } = asking();
 
     const within = await draw(
-      <FishPad ask={ask} onRide={NOTHING} riding={false} you={A_FISH} />
+      <FishPad
+        ask={ask}
+        holding={null}
+        onRide={NOTHING}
+        riding={false}
+        you={A_FISH}
+      />
     );
 
     const names = [...within.querySelectorAll("button")].map((button) =>
@@ -113,6 +126,7 @@ describe("what a fish can do", () => {
     const within = await draw(
       <FishPad
         ask={ask}
+        holding={null}
         onRide={NOTHING}
         riding={false}
         you={{ ...A_FISH, glass: 0 }}
@@ -132,6 +146,7 @@ describe("what a fish can do", () => {
     const within = await draw(
       <FishPad
         ask={ask}
+        holding={null}
         onRide={NOTHING}
         riding={false}
         you={{ ...A_FISH, why: "Swim up to Kotako first." }}
@@ -147,6 +162,38 @@ describe("what a fish can do", () => {
     ]);
   });
 
+  it("brings out what there is for a holder, and puts it away", async () => {
+    const { ask } = asking();
+
+    const holding: Holding = {
+      busy: false,
+      holder: null,
+      takeOff: NOTHING,
+      wallets: [],
+      wear: NOTHING,
+      word: null,
+    };
+
+    const within = await draw(
+      <FishPad
+        ask={ask}
+        holding={holding}
+        onRide={NOTHING}
+        riding={false}
+        you={A_FISH}
+      />
+    );
+
+    const before = within.querySelector("output");
+    await press(named(within, "Swim as a holder"));
+    const out = wordsOf(within, "output");
+    await press(named(within, "Swim as a holder"));
+
+    expect(before).toBeNull();
+    expect(out).toStrictEqual(["There is no Solana wallet in this browser."]);
+    expect(within.querySelector("output")).toBeNull();
+  });
+
   it("has the camera ride behind the fish, and go back to Kotako", async () => {
     const { ask } = asking();
     let rides = 0;
@@ -156,7 +203,13 @@ describe("what a fish can do", () => {
     };
 
     const off = await draw(
-      <FishPad ask={ask} onRide={onRide} riding={false} you={A_FISH} />
+      <FishPad
+        ask={ask}
+        holding={null}
+        onRide={onRide}
+        riding={false}
+        you={A_FISH}
+      />
     );
 
     const offKey = named(off, "Ride behind your fish");
@@ -164,7 +217,7 @@ describe("what a fish can do", () => {
     await press(offKey);
 
     const on = await draw(
-      <FishPad ask={ask} onRide={onRide} riding you={A_FISH} />
+      <FishPad ask={ask} holding={null} onRide={onRide} riding you={A_FISH} />
     );
 
     const onKey = named(on, "Back to watching Kotako");

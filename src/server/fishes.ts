@@ -6,13 +6,14 @@ import {
   GESTURE_WORDS,
   SWIM_REST_MS,
   besideKotako,
-  colourOf,
   fishAt,
   isGesture,
   isNearKotako,
   onMap,
 } from "../world/fish.ts";
-import type { FishAsk, Gesture, VisitorFish } from "../world/fish.ts";
+import type { FishAsk, FishLook, Gesture, VisitorFish } from "../world/fish.ts";
+import type { WornHolder } from "../world/holder.ts";
+import { seenOf } from "../world/holder.ts";
 import type { Point } from "../world/map.ts";
 import type { WorldEvent } from "../world/world.ts";
 import type { Json } from "./json.ts";
@@ -31,6 +32,14 @@ export interface Seat {
   who: string;
   hue: number;
   pattern: number;
+  /** The colour and pattern they have with no wallet, to go back to. */
+  plain: FishLook;
+  /** What they swim as for what their wallet holds, if they have shown one. */
+  holder: WornHolder | null;
+  /** That wallet's address: never sent to anyone. */
+  wallet: string | null;
+  /** What they have been given to sign, until they sign it. */
+  once: string | null;
   /** Their fish, while they are one. */
   fish: VisitorFish | null;
   /** When their fish last set off somewhere, in real time. */
@@ -43,7 +52,8 @@ export interface Seat {
 export interface Untold {
   id: number;
   kind: string;
-  hue: number;
+  /** What the fish is called by its looks, such as "blue fish". */
+  name: string;
 }
 
 /** How many fish may come from one place at once, as from more than one page. */
@@ -148,6 +158,7 @@ const newFish = (seat: Seat, reef: Reef): VisitorFish => {
       y: reef.kotako.y + Math.sin(away) * COMES_IN_FROM,
     }),
     gesture: null,
+    holder: seenOf(seat.holder),
     hue: seat.hue,
     id: reef.newId,
     pattern: seat.pattern,
@@ -266,10 +277,10 @@ export const answerAsk = (seat: Seat, ask: FishAsk, reef: Reef): Answered => {
 };
 
 /** The sea glass a fish left, as news for Kotako and for the diary. */
-export const newsOfGlass = (hue: number, at: number): WorldEvent => ({
+export const newsOfGlass = (name: string, at: number): WorldEvent => ({
   at,
   kind: "fish",
-  text: `A little ${colourOf(hue)} fish left Kotako a bit of sea glass.`,
+  text: `A little ${name} left Kotako a bit of sea glass.`,
 });
 
 /** How many times over, in words. */
@@ -292,12 +303,12 @@ const TOLD_MOST = 6;
 export const describeDoings = (doings: readonly Untold[]): string[] => {
   const counted = new Map<string, { said: string; count: number }>();
 
-  for (const { hue, kind } of doings) {
+  for (const { kind, name } of doings) {
     if (!isGesture(kind)) {
       continue;
     }
 
-    const said = `a ${colourOf(hue)} fish ${GESTURE_WORDS[kind]}`;
+    const said = `a ${name} ${GESTURE_WORDS[kind]}`;
     const held = counted.get(said);
     counted.set(said, { count: (held?.count ?? 0) + 1, said });
   }

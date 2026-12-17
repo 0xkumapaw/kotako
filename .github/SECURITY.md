@@ -8,7 +8,7 @@ Fixes land on `main` and go out in the next release. Only the latest release is 
 
 Please do not open a public issue for security vulnerabilities.
 
-Report vulnerabilities privately through GitHub's [Report a vulnerability](https://github.com/0xiswatching/kotako/security/advisories/new) form. Include what is affected, how to reproduce it, and what an attacker could do with it. You'll receive a response as soon as possible, and the report will be handled through a private advisory until a fix is released.
+Report vulnerabilities privately through GitHub's [Report a vulnerability](https://github.com/0xkumapaw/kotako/security/advisories/new) form. Include what is affected, how to reproduce it, and what an attacker could do with it. You'll receive a response as soon as possible, and the report will be handled through a private advisory until a fix is released.
 
 In scope: the Worker and its Durable Object, the gift form and everything it checks, the admin page, what Kotako reads on the web, and Kotako's account on X: the sign-in, what Kotako posts and what is written to Kotako there. That includes any way of getting something a visitor wrote, a page said or someone posted to Kotako's mind or in front of other visitors without being checked first, and any way of having Kotako post something it did not write. Issues in Cloudflare or Anthropic themselves should be reported to them.
 

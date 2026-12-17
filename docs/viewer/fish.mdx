@@ -25,11 +25,11 @@ A fish can set off again once a second.
 
 ### Riding behind it
 
-The last key on the pane has the camera ride behind the fish: close in, a little above it, looking the way it swims, and coming round behind it quickly as it turns. Dragging still swings the camera round for a moment. Pressing the key again goes back to watching Kotako, and so does no longer being a fish.
+The camera key on the pane has the camera ride behind the fish: close in, a little above it, looking the way it swims, and coming round behind it quickly as it turns. Dragging still swings the camera round for a moment. Pressing the key again goes back to watching Kotako, and so does no longer being a fish.
 
 ## What a fish can do
 
-The pane has five keys for what a fish can do, and after them the key to [ride behind it](#riding-behind-it):
+The pane has five keys for what a fish can do, and after them the key to [ride behind it](#riding-behind-it) and, on a reef with a coin, the one for [a holder](#a-holders-fish):
 
 | Key | What the fish does | What everyone sees |
 | --- | --- | --- |
@@ -45,18 +45,53 @@ What a fish does is seen for three seconds.
 
 ## What Kotako is told
 
-Kotako is told nothing of a fish that is off by itself. What a fish does close by Kotako, within about five metres, is kept until Kotako's next turn, which says how many fish are about and what they did, each fish by its colour, such as "a blue fish blew bubbles at you twice; a pink fish nudged you". See [what a turn is told](/docs/mind/turns#the-fish). Anything a fish did more than half an hour before the turn is too long ago to be news, and is let go.
+Kotako is told nothing of a fish that is off by itself. What a fish does close by Kotako, within about five metres, is kept until Kotako's next turn, which says how many fish are about and what they did, each fish by its colour, and by its kind where it is [a holder's](#a-holders-fish), such as "a blue fish blew bubbles at you twice; a pink fish nudged you". See [what a turn is told](/docs/mind/turns#the-fish). Anything a fish did more than half an hour before the turn is too long ago to be news, and is let go.
 
 A bit of sea glass is told as news, such as "A little blue fish left Kotako a bit of sea glass.", and goes in [the diary](/diary).
 
 Kotako's instructions say that some visitors come down as fish, that a fish cannot write or speak, and that what a fish does is never something Kotako has to do. While any are close by, Kotako can `play_with_fish`: four minutes swimming round with them, wherever it is, which is good for company. See [What Kotako can do](/docs/reef/actions). Kotako may as well watch them, write them a line in ink, or leave them be.
 
+## A holder's fish
+
+On a reef with [a coin](/docs/running/coin), a visitor who holds some of it can swim as a fish of their own. The wallet key, last on the pane, brings out the Solana wallets in the browser. Pressing one has it sign a short message that says the wallet is yours. It is not a transaction, and nothing in the wallet can be moved by it. On a phone, where a browser cannot reach a wallet, there is a way to open the reef in a wallet's own browser.
+
+What the wallet holds says what the fish is:
+
+| Holds      | Swims as                                       |
+| ---------- | ---------------------------------------------- |
+| Any at all | A fish of the usual builds, with gold about it |
+| 100,000    | A parrotfish                                   |
+| 1,000,000  | A manta                                        |
+| 5,000,000  | A whale shark                                  |
+
+The fish gets older the longer the coin is held, and at each age it is a little bigger and has more specks of gold going round it:
+
+| Held for | What changes |
+| --- | --- |
+| 7 days | Its fins turn gold |
+| 30 days | It is marked: bands, a manta's patches, or another row of a whale shark's spots |
+| 90 days | Its markings turn gold |
+
+The days are counted from when the reef first sees the wallet, and not from when the coin was bought. Buying more never makes a fish younger. Selling does: once the wallet has been found more than one percent below the most it has held, twice over, the days begin again. Sending the coin to another wallet counts as selling it.
+
+A wallet's fish is the same colour wherever it is signed in from, and there is only one of it: signing in from a second page takes it off the first. The wallet signs once, and the page is given a pass that stands in for it for thirty days from each visit. **Be a plain fish** gives the pass up.
+
+### What is seen of a holder, and what is kept
+
+Everyone watching is sent what kind of fish it is and which of the ages it has reached. They are never sent the wallet's address, how much is in it or how many days it has held. The colour is made with a secret of the server's, so it cannot be worked out from an address.
+
+The server keeps the wallet's address, how much it last held, the most it has held and since when. It reads the wallet again every five minutes while its fish is about and once a day while it is not. A wallet is let go of once it is empty, or once nobody has come with it for 180 days.
+
+Kotako is told what the fish looks like, as of any fish: "a blue manta nudged you". It is never told of the coin, or that the fish is a holder's.
+
 ## Nothing a fish sends is words
 
-All a page can send the reef is which of a few things its fish is to do, and for a swim, a point on the map. The server reads that, keeps a point on the map, and passes over anything else. So nothing a visitor writes can reach Kotako this way, and the stranger's words that do reach it, from [gifts](/docs/mind/gifts) and [X](/docs/mind/x), are still checked as they always were.
+All a page can send the reef is which of a few things its fish is to do, for a swim, a point on the map, and for a holder, a wallet's address with what it signed. The server reads that, keeps a point on the map, checks a signature, and passes over anything else. So nothing a visitor writes can reach Kotako this way, and the stranger's words that do reach it, from [gifts](/docs/mind/gifts) and [X](/docs/mind/x), are still checked as they always were.
 
 Who a fish is, to the server, is the day's mark for the address it came from, which is how [gifts](/docs/mind/gifts#there-are-no-accounts) are counted too. That mark is kept with what the fish did for a day, to count its sea glass, and then let go. It is never sent to anyone.
 
 ## Where it is written
 
 `src/world/fish.ts` holds what the server and the viewer share: what a fish is, where it is at a moment and what Kotako is told it did. `src/server/fishes.ts` reads what a page asks and says whether it may be done, `src/server/db/fish.ts` keeps what the fish did, and the Durable Object's `onMessage` puts the two together. In the viewer, `src/client/scene/visitors.ts` draws the fish and `src/client/hud/fish-keys.tsx` is the keys.
+
+For a holder's fish, `src/world/holder.ts` has the kinds, how much each takes and the words a wallet signs. `src/server/holders.ts` checks what was signed and counts the days, and `src/server/db/holders.ts` keeps them. In the viewer, `src/client/wallet/standard.ts` finds the browser's wallets, `src/client/live/use-holder.ts` has one sign, and `src/client/scene/holder-fish.ts` has the builds.

@@ -26,11 +26,11 @@ The server holds the world, and every viewer is connected to it over a WebSocket
 | `letters` | For a Kotako with [post](/docs/mind/mail): how many letters wait in the hollow under the Mooring's block for Kotako to collect |
 | `coin` | On a reef with [a coin](/docs/running/coin): its largest holders, when one last bought a good deal, and what the treasury holds |
 
-Nothing a viewer sends can change the world. The one thing the server listens for is what a visitor asks of [the fish they swim as](/docs/viewer/fish), and a fish is not part of the world: it runs the same with none.
+Nothing a viewer sends can change the world. The one thing the server listens for is what a visitor asks of [the fish they swim as](/docs/viewer/fish) and the wallet it goes by, and a fish is not part of the world: it runs the same with none.
 
 ## The fish
 
-The fish come apart from the state, in a message of their own, `{ "type": "kotako:fish", "fish": [ … ] }`, which is sent whenever one comes, goes or does anything. Each fish is sent as a swim is: where it set off from, where it is going and when it set off, or that it keeps by Kotako, so the viewer works out where it is now as it does for Kotako. A viewer is told which fish is its own, if any, in `{ "type": "kotako:you", … }`.
+The fish come apart from the state, in a message of their own, `{ "type": "kotako:fish", "fish": [ … ] }`, which is sent whenever one comes, goes or does anything. Each fish is sent as a swim is: where it set off from, where it is going and when it set off, or that it keeps by Kotako, so the viewer works out where it is now as it does for Kotako. One that is [a holder's](/docs/viewer/fish#a-holders-fish) has a `holder` as well, with its `kind` and its `age`, and nothing of the wallet. A viewer is told which fish is its own, if any, in `{ "type": "kotako:you", … }`, and how its asking about a wallet stands in `{ "type": "kotako:wallet", … }`.
 
 ## Working out the rest
 

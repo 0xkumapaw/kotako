@@ -3,11 +3,13 @@ import { describe, expect, it } from "bun:test";
 import { readHeard } from "../../../src/client/live/fish-messages.ts";
 import { FISH_MESSAGE, YOU_MESSAGE } from "../../../src/world/fish.ts";
 import type { VisitorFish } from "../../../src/world/fish.ts";
+import { WALLET_MESSAGE } from "../../../src/world/holder.ts";
 
 const FISH: VisitorFish = {
   follows: true,
   from: { x: 1, y: 2 },
   gesture: { at: 40, kind: "loop" },
+  holder: { age: 2, kind: "manta" },
   hue: 0.3,
   id: "fish-one",
   pattern: 2,
@@ -32,11 +34,17 @@ describe("what the server says of the fish", () => {
       { ...FISH, to: { x: 1 } },
       { ...FISH, from: null },
       "a fish",
-      { ...FISH, follows: "yes", gesture: { at: 3, kind: "a dance" }, id: "b" },
+      {
+        ...FISH,
+        follows: "yes",
+        gesture: { at: 3, kind: "a dance" },
+        holder: { age: 2, kind: "kraken" },
+        id: "b",
+      },
     ];
 
     expect(readHeard(fishSaying(odd))).toStrictEqual({
-      fish: [{ ...FISH, follows: false, gesture: null, id: "b" }],
+      fish: [{ ...FISH, follows: false, gesture: null, holder: null, id: "b" }],
       type: "fish",
     });
   });
@@ -51,6 +59,35 @@ describe("what the server says of the fish", () => {
     expect(
       readHeard(JSON.stringify({ ...none, type: YOU_MESSAGE }))
     ).toStrictEqual({ type: "you", you: none });
+  });
+
+  it("is how asking about a wallet stands, with nothing taken that is amiss", () => {
+    const holder = { age: 1, coins: 2_000_000, days: 9, kind: "manta" };
+    const word = { holder, once: null, pass: "a-pass", why: null };
+
+    expect(
+      readHeard(JSON.stringify({ ...word, type: WALLET_MESSAGE }))
+    ).toStrictEqual({
+      type: "wallet",
+      word: {
+        holder: { ...holder, kind: "manta" },
+        once: null,
+        pass: "a-pass",
+        why: null,
+      },
+    });
+    expect(
+      readHeard(
+        JSON.stringify({
+          holder: { ...holder, days: "many" },
+          once: 5,
+          type: WALLET_MESSAGE,
+        })
+      )
+    ).toStrictEqual({
+      type: "wallet",
+      word: { holder: null, once: null, pass: null, why: null },
+    });
   });
 
   it("is nothing when it is not what it should be", () => {

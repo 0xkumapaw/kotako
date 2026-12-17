@@ -83,7 +83,7 @@ const startWorld = (): void => {
 
 // Where the releases the changelog is made from are read from. Neither is
 // shown anywhere on the site: the way to Kotako from here is its account on X.
-const OWNER = "0xiswatching";
+const OWNER = "0xkumapaw";
 const REPOSITORY = "kotako";
 const ACCOUNT = "https://x.com/kotakoworld";
 

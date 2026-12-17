@@ -18,6 +18,7 @@ import {
 import type { VisitorView } from "../../../src/client/scene/visitors.ts";
 import { GESTURE_SHOWN_MS, besideKotako } from "../../../src/world/fish.ts";
 import type { Gesture, VisitorFish } from "../../../src/world/fish.ts";
+import { HOLDER_KINDS } from "../../../src/world/holder.ts";
 
 const KOTAKO = { x: 400, y: 300 };
 const NOW = 10_000_000;
@@ -26,6 +27,7 @@ const FISH: VisitorFish = {
   follows: false,
   from: { x: 380, y: 300 },
   gesture: null,
+  holder: null,
   hue: 0.3,
   id: "one",
   pattern: 0,
@@ -231,6 +233,29 @@ describe("the visitors' fish, drawn", () => {
     expect(blown[0]).toBeGreaterThan(0);
     expect(blown[1]).toBe(1);
     expect([showing(bubbles), showing(glass)]).toStrictEqual([0, 0]);
+  });
+
+  it("draw a holder's fish as what it is, with more gold about an older one", () => {
+    const visitors = createVisitors(new MeshLambertMaterial());
+
+    const specks = visitors.group.children
+      .filter((child): child is InstancedMesh => child instanceof InstancedMesh)
+      .at(2);
+
+    if (!specks) {
+      throw new Error("There is no gold.");
+    }
+
+    const gold = HOLDER_KINDS.map((kind, age) => {
+      visitors.update(view([{ ...FISH, holder: { age, kind } }]), 1, 0);
+
+      return showing(specks);
+    });
+
+    visitors.update(view([FISH]), 1, 0);
+
+    expect(gold).toStrictEqual([3, 5, 7, 9]);
+    expect(showing(specks)).toBe(0);
   });
 
   it("show no more of what they do than there is room for", () => {

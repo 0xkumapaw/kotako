@@ -16,15 +16,27 @@ import {
 } from "three";
 import type { Material } from "three";
 
-import { GESTURE_SHOWN_MS, besideKotako, fishAt } from "../../world/fish.ts";
+import {
+  FISH_MOST,
+  GESTURE_SHOWN_MS,
+  besideKotako,
+  fishAt,
+} from "../../world/fish.ts";
 import type { VisitorFish } from "../../world/fish.ts";
 import type { Point } from "../../world/map.ts";
 import { createShoal, place } from "./fish.ts";
-import type { Look, Shoal } from "./fish.ts";
+import type { Look, Party, Shoal } from "./fish.ts";
 import { heightAt } from "./ground.ts";
+import {
+  REACHES,
+  STROKES,
+  SWIMS_HIGHER,
+  grownBy,
+  holderParty,
+} from "./holder-fish.ts";
 import { toGround } from "./island.ts";
 import { TAU, clamp, mix } from "./maths.ts";
-import { SEA_GLASS, TERRACOTTA } from "./palette.ts";
+import { HOLDER_GOLD, SEA_GLASS, TERRACOTTA } from "./palette.ts";
 import type { Rgb } from "./palette.ts";
 
 /**
@@ -34,6 +46,9 @@ import type { Rgb } from "./palette.ts";
  * from what the server said of it and the time, as it does for everyone
  * watching. What it last did plays out over it: bubbles going up, a loop,
  * a bump against Kotako, or a bit of sea glass sinking to the sand.
+ *
+ * One whose visitor holds the reef's coin is the fish that makes of it, with
+ * a few specks of gold going round it, and more of them as it gets older.
  */
 
 /** No colour at all, which no turn of the wheel comes to. */
@@ -136,6 +151,33 @@ export const lookFor = (hue: number, pattern: number): Look => {
   };
 };
 
+/** How a visitor's fish is built, whether or not they are a holder. */
+export const partyFor = ({ holder, hue, pattern }: VisitorFish): Party => {
+  const plain = lookFor(hue, pattern);
+
+  return holder === null
+    ? { count: 1, look: plain }
+    : holderParty(
+        holder,
+        {
+          back: colourFor(hue, 0.52),
+          belly: colourFor(hue, 0.84),
+          dark: colourFor(hue, 0.34),
+          other: colourFor(hue + 0.4, 0.66),
+          pale: colourFor(hue + 0.08, 0.82),
+        },
+        plain
+      );
+};
+
+/** How many specks of gold go round a holder's fish, and how many more for each age. */
+const SPECKS = 3;
+const SPECKS_MORE = 2;
+const SPECKS_MOST = 9;
+
+/** How fast the specks go round, as an angle a second. */
+const SPECK_RATE = 0.7;
+
 /** How far over the sand a visitor's fish swims, in metres. */
 const OVER_SAND = 1.1;
 
@@ -194,6 +236,22 @@ export interface VisitorView {
   /** Where Kotako is drawn, on the map. */
   kotako: Point;
 }
+
+/** How far through its stroke a fish is, as an angle. Big ones are slower. */
+const strokeOf = (
+  { holder, hue }: VisitorFish,
+  moving: boolean,
+  seconds: number
+): number => {
+  const rate = moving ? STROKE_SWIMMING : STROKE_IDLING;
+  const slower = holder === null ? 1 : STROKES[holder.kind];
+
+  return seconds * rate * slower + hue * TAU;
+};
+
+/** How big a fish is drawn: the viewer's own a little bigger, and older ones. */
+const sizeOf = ({ holder }: VisitorFish, own: boolean): number =>
+  (own ? OWN_SIZE : SIZE) * grownBy(holder?.age ?? 0);
 
 /** Where one of the fish is, at a moment, with what it is doing put in. */
 interface Placed {
@@ -268,6 +326,7 @@ export const placeVisitor = (
     lift:
       heightAt(at) +
       OVER_SAND +
+      (fish.holder === null ? 0 : SWIMS_HIGHER[fish.holder.kind]) +
       BOB * Math.sin(seconds * BOB_RATE + fish.hue * TAU) +
       rise,
     moving,
@@ -296,10 +355,11 @@ export interface Visitors {
 
 /** What tells one set of fish from another, as they are built. */
 const keyOf = (fish: readonly VisitorFish[], yours: string | null): string =>
-  `${yours ?? ""}|${fish.map((one) => `${one.id}:${one.hue}:${one.pattern}`).join(",")}`;
+  `${yours ?? ""}|${fish.map((one) => `${one.id}:${one.hue}:${one.pattern}:${one.holder?.kind ?? ""}:${one.holder?.age ?? ""}`).join(",")}`;
 
 const bubble = new IcosahedronGeometry(0.06, 0);
 const shard = new OctahedronGeometry(0.11, 0);
+const speck = new OctahedronGeometry(0.045, 0);
 const pointer = new ConeGeometry(0.2, 0.42, 4);
 const ring = new TorusGeometry(0.6, 0.04, 3, 20);
 
@@ -371,6 +431,42 @@ const drop = (
   glass.setMatrixAt(slot, matrix);
 };
 
+/** The specks of gold about a holder's fish, written into the mesh from a slot on. */
+const gild = (
+  specks: InstancedMesh,
+  from: number,
+  fish: VisitorFish,
+  at: { x: number; y: number; z: number },
+  seconds: number
+): number => {
+  const { holder } = fish;
+
+  if (holder === null) {
+    return 0;
+  }
+
+  const count = Math.min(SPECKS_MOST, SPECKS + SPECKS_MORE * holder.age);
+  const reach = REACHES[holder.kind] * grownBy(holder.age);
+
+  for (let one = 0; one < count; one += 1) {
+    const round = (one / count + fish.hue) * TAU + seconds * SPECK_RATE;
+    spot.set(
+      at.x + Math.cos(round) * reach,
+      at.y + 0.3 * Math.sin(round * 2 + one),
+      at.z + Math.sin(round) * reach
+    );
+    turn.setFromAxisAngle(upright, round * 2);
+    matrix.compose(
+      spot,
+      turn,
+      scale.setScalar(0.8 + 0.3 * Math.sin(seconds * 2 + one * 2))
+    );
+    specks.setMatrixAt(from + one, matrix);
+  }
+
+  return count;
+};
+
 /** Builds the visitors' fish, with what they do and the viewer's own mark. */
 export const createVisitors = (material: Material): Visitors => {
   const group = new Group();
@@ -402,6 +498,17 @@ export const createVisitors = (material: Material): Visitors => {
     BUBBLES_EACH * BLOWING_MOST
   );
 
+  // Gold is not lit, so that it shows by night.
+  const goldMaterial = new MeshBasicMaterial({
+    color: new Color(...HOLDER_GOLD),
+  });
+
+  const specks = new InstancedMesh(
+    speck,
+    goldMaterial,
+    SPECKS_MOST * FISH_MOST
+  );
+
   const glass = new InstancedMesh(shard, glassMaterial, BLOWING_MOST);
   const mark = new Mesh(pointer, markMaterial);
   const halo = new Mesh(ring, markMaterial);
@@ -409,7 +516,8 @@ export const createVisitors = (material: Material): Visitors => {
   halo.renderOrder = 10;
   bubbles.frustumCulled = false;
   glass.frustumCulled = false;
-  group.add(bubbles, glass, mark, halo);
+  specks.frustumCulled = false;
+  group.add(bubbles, glass, specks, mark, halo);
 
   let shoal: Shoal | null = null;
   let drawnFor = "";
@@ -426,21 +534,22 @@ export const createVisitors = (material: Material): Visitors => {
     }
 
     shoal =
-      fish.length === 0
-        ? null
-        : createShoal(
-            material,
-            fish.map((one) => ({
-              count: 1,
-              look: lookFor(one.hue, one.pattern),
-            }))
-          );
+      fish.length === 0 ? null : createShoal(material, fish.map(partyFor));
 
     if (shoal) {
       group.add(shoal.mesh);
     }
 
     drawnFor = keyOf(fish, yours);
+  };
+
+  /** Lets go of the way the fish that have gone were facing. */
+  const forgetGone = (fish: readonly VisitorFish[]): void => {
+    for (const id of headings.keys()) {
+      if (!fish.some((one) => one.id === id)) {
+        headings.delete(id);
+      }
+    }
   };
 
   /** Puts the viewer's own mark over its fish, and the ring round it. */
@@ -474,6 +583,7 @@ export const createVisitors = (material: Material): Visitors => {
 
     let blown = 0;
     let dropped = 0;
+    let gilded = 0;
     let ridden: Ridden | null = null;
     mark.visible = false;
     halo.visible = false;
@@ -498,10 +608,8 @@ export const createVisitors = (material: Material): Visitors => {
             heading: placed.heading,
             lift: placed.lift,
             pitch: placed.pitch,
-            size: own ? OWN_SIZE : SIZE,
-            stroke:
-              seconds * (placed.moving ? STROKE_SWIMMING : STROKE_IDLING) +
-              fish.hue * TAU,
+            size: sizeOf(fish, own),
+            stroke: strokeOf(fish, placed.moving, seconds),
           },
           shoal.positions
         );
@@ -522,6 +630,7 @@ export const createVisitors = (material: Material): Visitors => {
       const share = gestureShare(fish, view.now) ?? -1;
       const kind = share < 0 ? null : fish.gesture?.kind;
       const from = { x: ground.x, y: placed.lift, z: ground.z };
+      gilded += gild(specks, gilded, fish, from, seconds);
 
       if (kind === "bubbles" && blown < BLOWING_MOST) {
         blow(bubbles, blown, from, share, seconds);
@@ -537,13 +646,10 @@ export const createVisitors = (material: Material): Visitors => {
 
     hide(bubbles, blown * BUBBLES_EACH);
     hide(glass, dropped);
+    hide(specks, gilded);
     shoal?.moved();
 
-    for (const id of headings.keys()) {
-      if (!view.fish.some((fish) => fish.id === id)) {
-        headings.delete(id);
-      }
-    }
+    forgetGone(view.fish);
 
     return ridden;
   };
@@ -553,6 +659,7 @@ export const createVisitors = (material: Material): Visitors => {
       shoal?.mesh.geometry.dispose();
       bubbleMaterial.dispose();
       glassMaterial.dispose();
+      goldMaterial.dispose();
       markMaterial.dispose();
     },
     group,

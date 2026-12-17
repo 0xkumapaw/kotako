@@ -201,6 +201,7 @@ const FISH = {
   follows: true,
   from: { x: 1, y: 2 },
   gesture: null,
+  holder: null,
   hue: 0.3,
   id: "mine",
   pattern: 2,
@@ -250,6 +251,17 @@ describe("being a fish", () => {
       id: "mine",
       why: "Swim up to Kotako first.",
     });
+  });
+
+  it("hears what the reef makes of a wallet, and lets go of it with the reef", async () => {
+    await draw(<Watcher />);
+    const holder = { age: 0, coins: 5, days: 1, kind: "reef_fish" };
+    await sendMessage(JSON.stringify({ holder, type: "kotako:wallet" }));
+    const worn = latest().holding.holder?.kind;
+    await closeLine();
+
+    expect(worn).toBe("reef_fish");
+    expect(latest().holding.holder).toBeNull();
   });
 
   it("is a fish again when touch with the reef comes back", async () => {

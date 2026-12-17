@@ -215,7 +215,7 @@ export const readHolders = async (
  * null if that cannot be read. A coin that is not launched yet has no mint
  * to ask after, and its treasury may have SOL in it all the same.
  */
-const coinsHeldBy = async (
+export const coinsHeldBy = async (
   rpc: Rpc,
   wallet: string,
   mint: string

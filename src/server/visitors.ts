@@ -60,7 +60,7 @@ export const markOf = async (
 ): Promise<string> => await sign(secret, `from:${day}:${network}`);
 
 /** Whether two strings are the same, taking as long whichever way it goes. */
-const same = (first: string, second: string): boolean => {
+export const same = (first: string, second: string): boolean => {
   let difference = Math.abs(first.length - second.length);
 
   for (let at = 0; at < first.length; at += 1) {

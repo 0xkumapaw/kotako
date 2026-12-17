@@ -222,6 +222,9 @@ export const ROVER_VIOLET = hex("#8A5BFF");
 
 /** A bit of sea glass a visitor's fish leaves Kotako: a frosted green. */
 export const SEA_GLASS = hex("#9AD9BF");
+
+/** The gold a holder's fish wears as it gets older, and the specks about it. */
+export const HOLDER_GOLD = hex("#FFC94D");
 export const ROVER_VIOLET_PALE = hex("#D9C8FF");
 export const ROVER_EMBER = hex("#FF7A3C");
 

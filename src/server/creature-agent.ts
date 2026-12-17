@@ -50,8 +50,14 @@ import {
   YOU_MESSAGE,
   isNearKotako,
   lookOf,
+  nameOfFish,
 } from "../world/fish.ts";
-import type { FishMessage, VisitorFish, YouMessage } from "../world/fish.ts";
+import type {
+  FishLook,
+  FishMessage,
+  VisitorFish,
+  YouMessage,
+} from "../world/fish.ts";
 import type { GiftKind } from "../world/gifts.ts";
 import {
   GIFTS_PER_ADDRESS,
@@ -67,6 +73,8 @@ import {
   tidyName,
   tidyNote,
 } from "../world/gifts.ts";
+import { WALLET_MESSAGE, seenOf } from "../world/holder.ts";
+import type { WalletAsk, WalletMessage, WornHolder } from "../world/holder.ts";
 import { spotsAt } from "../world/home.ts";
 import { LETTERS_PER_DAY, atPost } from "../world/letters.ts";
 import { MADE_RECALLED, MADE_TYPE } from "../world/made.ts";
@@ -179,6 +187,14 @@ import {
   unshownPictures,
   untoldGifts,
 } from "./db/gifts.ts";
+import {
+  forgetHeld,
+  loadHeld,
+  markHeldAsked,
+  markHeldSeen,
+  nextHeld,
+  saveHeld,
+} from "./db/holders.ts";
 import type { Arrived, Queued as QueuedLetter } from "./db/mail.ts";
 import {
   abandonLooking,
@@ -340,6 +356,20 @@ import {
 } from "./gifts.ts";
 import type { LoopState, Step } from "./heartbeat.ts";
 import { beat, createLoop, isGiftNews } from "./heartbeat.ts";
+import {
+  HELD_FRESH_MS,
+  HELD_KEPT_MS,
+  HELD_SIGNED_MS,
+  SWEEP_REST_MS,
+  WALLET_REST_MS,
+  colouredBy,
+  hasSigned,
+  holderFrom,
+  openPass,
+  passFor,
+  readWalletAsk,
+  settleHeld,
+} from "./holders.ts";
 import type { CalfMind, CalfSeen } from "./jobs/calf.ts";
 import {
   CALF_TALK_SHOWN,
@@ -350,6 +380,7 @@ import {
 import {
   COIN_EVERY_MS,
   createRpc,
+  coinsHeldBy,
   lookAtCoin,
   readCoinSettings,
 } from "./jobs/coin.ts";
@@ -809,6 +840,41 @@ const seatOf = (connection: Connection): Seat | null => {
   return seated.state ?? null;
 };
 
+/** What a wallet was found to make of its visitor: a holder, or nobody. */
+interface HeldRead {
+  holder: WornHolder | null;
+}
+
+/** The wallet that signed what it was given, or null if it did not. */
+const signerOf = async (
+  address: string,
+  signature: string,
+  once: string | null
+): Promise<string | null> =>
+  once !== null && (await hasSigned(address, signature, once)) ? address : null;
+
+/**
+ * Tells a viewer how their asking about a wallet stands, and always what they
+ * swim as now, if they are still there.
+ */
+const tellOfWallet = (
+  viewer: Connection,
+  said: Partial<WalletMessage>
+): void => {
+  const message: WalletMessage = {
+    holder: seatOf(viewer)?.holder ?? null,
+    once: null,
+    pass: null,
+    type: WALLET_MESSAGE,
+    why: null,
+    ...said,
+  };
+
+  if (viewer.readyState === WebSocket.OPEN) {
+    viewer.send(JSON.stringify(message));
+  }
+};
+
 export class CreatureAgent extends Agent<Env, ViewerState | null> {
   initialState: ViewerState | null = null;
 
@@ -880,6 +946,15 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
   /** The look at what has been written to Kotako on X, if one is under way. */
   #asking: Promise<void> | null = null;
+
+  /** Reading a holder's wallet again, while that is going on. */
+  #holding: Promise<void> | null = null;
+
+  /** When a holder's wallet was last read again, in real milliseconds. */
+  #heldAt = 0;
+
+  /** When each visitor last had a wallet read, by who they are. */
+  readonly #readFor = new Map<string, number>();
 
   /** Reading Kotako's coin, while that is going on. */
   #counting: Promise<void> | null = null;
@@ -1110,11 +1185,17 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
     const { look, who } = await this.#whoIs(context.request);
 
+    const plain = lookOf(look);
+
     const seat: Seat = {
-      ...lookOf(look),
+      ...plain,
       fish: null,
       gesturedAt: 0,
+      holder: null,
+      once: null,
+      plain,
       swamAt: 0,
+      wallet: null,
       who,
     };
 
@@ -1123,10 +1204,19 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   }
 
   /**
-   * What a viewer asks of its fish. Nothing else a viewer sends is listened
-   * to, and nothing it sends changes the world: a fish is not part of it.
+   * What a viewer asks of its fish, or about the wallet its fish goes by.
+   * Nothing else a viewer sends is listened to, and nothing it sends changes
+   * the world: a fish is not part of it.
    */
   onMessage(connection: Connection, message: WSMessage): void {
+    const about = isWords(message) ? readWalletAsk(message) : null;
+
+    if (about !== null) {
+      this.ctx.waitUntil(this.#answerWallet(connection, about));
+
+      return;
+    }
+
     const ask = isWords(message) ? readAsk(message) : null;
     const seat = seatOf(connection);
     const world = loadWorld(this.#sql);
@@ -1164,6 +1254,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         at,
         hue: seat.hue,
         kind: answered.done,
+        name: nameOfFish(seat.hue, seat.holder),
         realAt: real,
         who: seat.who,
       });
@@ -1295,7 +1386,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       return false;
     }
 
-    const news = glass.map(({ hue }) => newsOfGlass(hue, at));
+    const news = glass.map(({ name }) => newsOfGlass(name, at));
     this.ctx.storage.transactionSync(() => {
       appendEvents(this.#sql, news);
       saveLoop(this.#sql, { ...loop, inbox: [...loop.inbox, ...news] });
@@ -1331,6 +1422,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     this.startPost();
     this.checkMentions(real);
     this.checkCoin(real);
+    this.checkHolders(real);
     this.checkShells(real);
     this.startWeighing(real);
     this.startMail(at);
@@ -1755,6 +1847,234 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     });
 
     return true;
+  }
+
+  /**
+   * Answers what a page asked about a wallet: gives it something to sign,
+   * takes in what was signed, or takes the wallet's pass in its place. A
+   * wallet that is the visitor's makes their fish the one its coins make it.
+   *
+   * Nothing is asked of a wallet but that it sign some words, and Kotako is
+   * never told of one: only, as of any fish, what it looks like.
+   */
+  async #answerWallet(connection: Connection, ask: WalletAsk): Promise<void> {
+    const seat = seatOf(connection);
+    const settings = this.#coinSettings();
+
+    if (seat === null || settings === null) {
+      return;
+    }
+
+    if (ask.do === "begin") {
+      const once = newVisitorId();
+      connection.setState({ ...seat, once });
+      tellOfWallet(connection, { once });
+
+      return;
+    }
+
+    if (ask.do === "forget") {
+      this.#wear(connection, null, null, seat.plain);
+      tellOfWallet(connection, {});
+
+      return;
+    }
+
+    const real = Date.now();
+    const signed = ask.do === "prove";
+
+    // What was given to be signed is good for one try, however that goes.
+    connection.setState({ ...seat, once: null });
+
+    const address = signed
+      ? await signerOf(ask.address, ask.signature, seat.once)
+      : await openPass(this.#seal(), ask.pass, real);
+
+    if (address === null) {
+      tellOfWallet(connection, {
+        why: signed ? "That did not check out. Try again." : null,
+      });
+
+      return;
+    }
+
+    const read = await this.#heldBy(settings, address, seat.who, {
+      fresh: signed ? HELD_SIGNED_MS : HELD_FRESH_MS,
+      real,
+    });
+
+    if (read === null) {
+      tellOfWallet(connection, {
+        why: "The reef could not read that wallet just now. Try again soon.",
+      });
+
+      return;
+    }
+
+    if (read.holder === null) {
+      tellOfWallet(connection, {
+        why: signed ? "There is none of Kotako's coin in that wallet." : null,
+      });
+
+      return;
+    }
+
+    const look = lookOf(await colouredBy(this.#seal(), address));
+    const pass = await passFor(this.#seal(), address, real);
+    markHeldSeen(this.#sql, address, real);
+    this.#takeOffOthers(connection, address);
+    this.#wear(connection, address, read.holder, look);
+    tellOfWallet(connection, { pass });
+  }
+
+  /**
+   * The holder a wallet makes of its visitor: from what is kept of it, if it
+   * was read lately enough, or by asking Solana. Null if it could not be
+   * read, or if this visitor has only just had one read.
+   */
+  async #heldBy(
+    settings: CoinSettings,
+    address: string,
+    who: string,
+    { fresh, real }: { fresh: number; real: number }
+  ): Promise<HeldRead | null> {
+    const kept = loadHeld(this.#sql, address);
+
+    if (kept !== null && real - kept.askedAt < fresh) {
+      return { holder: holderFrom(kept, real) };
+    }
+
+    if (real - (this.#readFor.get(who) ?? 0) < WALLET_REST_MS) {
+      return null;
+    }
+
+    this.#readFor.set(who, real);
+
+    return await this.#readHeld(settings, address, real);
+  }
+
+  /** Asks Solana what a wallet holds, and keeps account of it. Null if it would not say. */
+  async #readHeld(
+    settings: CoinSettings,
+    address: string,
+    real: number
+  ): Promise<HeldRead | null> {
+    const rpc = createRpc(settings.rpcUrl, this.#solana ?? fetch);
+    const coins = await coinsHeldBy(rpc, address, settings.mint);
+
+    if (coins === null) {
+      markHeldAsked(this.#sql, address, real);
+
+      return null;
+    }
+
+    const held = settleHeld(loadHeld(this.#sql, address), coins, real);
+    saveHeld(this.#sql, address, held, real);
+
+    return { holder: holderFrom(held, real) };
+  }
+
+  /** Has a viewer swim as what a wallet makes of them, or as they were. */
+  #wear(
+    connection: Connection,
+    wallet: string | null,
+    holder: WornHolder | null,
+    look: FishLook
+  ): void {
+    const seat = seatOf(connection);
+    const fish = seat?.fish ?? null;
+
+    if (seat !== null) {
+      connection.setState({
+        ...seat,
+        ...look,
+        fish:
+          fish === null ? null : { ...fish, ...look, holder: seenOf(holder) },
+        holder,
+        wallet,
+      });
+    }
+
+    if (fish !== null) {
+      this.broadcast(this.#fishMessage());
+    }
+  }
+
+  /** The viewers who swim as a wallet's fish, each with its seat. */
+  #wearing(address: string): { viewer: Connection; seat: Seat }[] {
+    return [...this.getConnections()].flatMap((viewer) => {
+      const seat = seatOf(viewer);
+
+      return seat?.wallet === address ? [{ seat, viewer }] : [];
+    });
+  }
+
+  /** Takes a wallet's fish off every other page, as there is only one of it. */
+  #takeOffOthers(connection: Connection, address: string): void {
+    for (const { seat, viewer } of this.#wearing(address)) {
+      if (viewer !== connection) {
+        this.#wear(viewer, null, null, seat.plain);
+        tellOfWallet(viewer, {
+          why: "Your wallet's fish is swimming from another page now.",
+        });
+      }
+    }
+  }
+
+  /**
+   * Starts reading again the wallet that has waited longest, if one is due,
+   * and returns without waiting. It is how a fish gets older, and how one
+   * whose holder has sold becomes what it now is.
+   */
+  checkHolders(real: number = Date.now()): boolean {
+    const settings = this.#coinSettings();
+
+    if (
+      settings === null ||
+      this.#holding !== null ||
+      real - this.#heldAt < SWEEP_REST_MS
+    ) {
+      return false;
+    }
+
+    const here = this.#seats().flatMap(({ wallet }) => wallet ?? []);
+    const address = nextHeld(this.#sql, here, real);
+
+    if (address === null) {
+      return false;
+    }
+
+    this.#heldAt = real;
+
+    const look = async (): Promise<void> => {
+      const read = await this.#readHeld(settings, address, real);
+
+      if (read === null) {
+        return;
+      }
+
+      for (const { seat, viewer } of this.#wearing(address)) {
+        if (read.holder === null) {
+          this.#wear(viewer, null, null, seat.plain);
+        } else {
+          const { hue, pattern } = seat;
+          this.#wear(viewer, address, read.holder, { hue, pattern });
+        }
+
+        tellOfWallet(viewer, {});
+      }
+    };
+
+    this.#holding = settle(look(), "Reading a holder's wallet failed.", () => {
+      this.#holding = null;
+    });
+
+    return true;
+  }
+
+  /** Waits for the wallet that is being read again, if one is. */
+  async readHolders(): Promise<void> {
+    await this.#holding;
   }
 
   /** Swaps the wallet shells are sent from, by its secret. Only tests do this. */
@@ -5072,6 +5392,9 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     forgetLetters(this.#sql, today - LETTERS_KEPT_DAYS * REAL_DAY_MS);
     // Nor what the fish did, once it no longer counts against anyone.
     pruneDoings(this.#sql, today - REAL_DAY_MS);
+    // Nor is a wallet whose holder has long stopped coming.
+    forgetHeld(this.#sql, today - HELD_KEPT_MS);
+    this.#readFor.clear();
 
     return pruneTurns(this.#sql, today - TURN_LOG_DAYS * REAL_DAY_MS);
   }

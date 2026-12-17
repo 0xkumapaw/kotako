@@ -1,3 +1,10 @@
+import {
+  AGE_DAYS,
+  HOLDER_KINDS,
+  HOLDER_NAMES,
+  HOLDS_LEAST,
+} from "../../world/holder.ts";
+import type { HolderKind } from "../../world/holder.ts";
 import type { SentShell, ShellsPage } from "../../world/pages.ts";
 import type { CoinOnReef } from "../../world/viewer.ts";
 import { describeSol, shellAddress } from "../gifts/words.ts";
@@ -96,6 +103,43 @@ const Holders = ({ coin: { holders } }: HeldProps) => (
         ))}
       </ol>
     )}
+  </section>
+);
+
+/** How much has to be held to swim as a kind of fish, in words. */
+const leastOf = (kind: HolderKind): string =>
+  HOLDS_LEAST[kind] === 0
+    ? "any at all"
+    : `${WHOLE.format(HOLDS_LEAST[kind])} or more`;
+
+/** What a holder may swim as, and how to. */
+const Swimming = () => (
+  <section aria-labelledby="swimming" className="flex flex-col gap-1.5">
+    <Heading id="swimming">Swim as a holder</Heading>
+    <p className={`${SMALL} text-ink/85`}>
+      Be a fish with the fish key in the top corner, then press the wallet on
+      its pane. What your wallet holds says what you swim as:
+    </p>
+    <ul className={`${SMALL} text-ink flex flex-col`}>
+      {HOLDER_KINDS.map((kind) => (
+        <li
+          className="border-ink/10 flex justify-between gap-3 border-b py-0.5 last:border-b-0"
+          key={kind}
+        >
+          <span>
+            {kind === "reef_fish"
+              ? "A fish with gold about it"
+              : `A ${HOLDER_NAMES[kind]}`}
+          </span>
+          <span className="font-bold tabular-nums">{leastOf(kind)}</span>
+        </li>
+      ))}
+    </ul>
+    <p className={`${SMALL} text-ink/85`}>
+      It grows and turns gold at {AGE_DAYS.join(", ")} days held, counted from
+      when the reef first sees your wallet. Selling starts it again. Your wallet
+      only signs a message, which can move nothing.
+    </p>
   </section>
 );
 
@@ -206,8 +250,8 @@ export type TreasureProps = Pick<PageProps, "coin">;
 
 /**
  * The page on Kotako's coin: its address, what the treasury holds, who
- * holds the most of it and, on a reef that sends shells, each shell it has
- * sent. All of it is what anyone may read on Solana, and the page only
+ * holds the most of it, what a holder may swim as and, on a reef that sends
+ * shells, each shell it has sent. All of it is what anyone may read on Solana, and the page only
  * shows it: nothing on it buys, sells or sends anything.
  */
 export const Treasure = ({ coin }: TreasureProps) => {
@@ -246,6 +290,7 @@ export const Treasure = ({ coin }: TreasureProps) => {
         </section>
       )}
       <Holders coin={coin} />
+      <Swimming />
       {coin.shell === null ? null : (
         <section aria-labelledby="shell" className="flex flex-col gap-1.5">
           <Heading id="shell">A shell for a kept gift</Heading>

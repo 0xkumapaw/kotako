@@ -14,8 +14,9 @@ export interface Doing {
   /** The real time it was done. */
   realAt: number;
   kind: Gesture;
-  /** The colour of the fish that did it. */
+  /** The colour of the fish that did it, and what it is called by its looks. */
   hue: number;
+  name: string;
   /** Who the fish's visitor is, as the server knows them. */
   who: string;
 }
@@ -23,11 +24,12 @@ export interface Doing {
 /** Writes down something a fish did by Kotako. */
 export const noteDoing = (sql: SqlStorage, doing: Doing): void => {
   sql.exec(
-    "INSERT INTO fish_doings (at, real_at, kind, hue, who) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO fish_doings (at, real_at, kind, hue, name, who) VALUES (?, ?, ?, ?, ?, ?)",
     doing.at,
     doing.realAt,
     doing.kind,
     doing.hue,
+    doing.name,
     doing.who
   );
 };
@@ -57,15 +59,15 @@ export const untoldDoings = (
   since: number
 ): Untold[] =>
   sql
-    .exec<{ id: number; kind: string; hue: number }>(
-      `SELECT id, kind, hue FROM fish_doings
+    .exec<{ id: number; kind: string; name: string }>(
+      `SELECT id, kind, name FROM fish_doings
        WHERE told = 0 AND real_at >= ? AND kind IN (${kinds.map(() => "?").join(", ")})
        ORDER BY id`,
       since,
       ...kinds
     )
     .toArray()
-    .map(({ hue, id, kind }) => ({ hue, id, kind }));
+    .map(({ id, kind, name }) => ({ id, kind, name }));
 
 /** Marks what the fish did as told. */
 export const markDoingsTold = (

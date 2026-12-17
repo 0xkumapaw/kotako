@@ -2,6 +2,8 @@ import type { Json, JsonObject } from "../../server/json.ts";
 import { isList, isNumber, isText, readRecord } from "../../server/json.ts";
 import { FISH_MESSAGE, YOU_MESSAGE, isGesture } from "../../world/fish.ts";
 import type { Gesture, VisitorFish } from "../../world/fish.ts";
+import type { HolderLook, WalletMessage } from "../../world/holder.ts";
+import { WALLET_MESSAGE, isHolderKind } from "../../world/holder.ts";
 import type { Point } from "../../world/map.ts";
 
 /**
@@ -46,6 +48,18 @@ const readGesture = (
     : null;
 };
 
+/** What a holder's fish looks like, or null for anyone else's. */
+const readLook = (value: Json | undefined): HolderLook | null => {
+  const fields = readRecord(value ?? null);
+
+  return fields &&
+    isText(fields.kind) &&
+    isHolderKind(fields.kind) &&
+    isFinite(fields.age)
+    ? { age: fields.age, kind: fields.kind }
+    : null;
+};
+
 const readFish = (value: Json): VisitorFish | null => {
   const fields = readRecord(value);
   const from = readPoint(fields?.from);
@@ -67,6 +81,7 @@ const readFish = (value: Json): VisitorFish | null => {
     follows: fields.follows === true,
     from,
     gesture: readGesture(fields.gesture),
+    holder: readLook(fields.holder),
     hue: fields.hue,
     id: fields.id,
     pattern: fields.pattern,
@@ -75,10 +90,14 @@ const readFish = (value: Json): VisitorFish | null => {
   };
 };
 
-/** What the server said: the fish, this viewer's own fish, or neither. */
+/** How this viewer's asking about a wallet stands, as the server said. */
+export type WalletWord = Omit<WalletMessage, "type">;
+
+/** What the server said: the fish, this viewer's own, their wallet, or none of them. */
 export type Heard =
   | { type: "fish"; fish: VisitorFish[] }
   | { type: "you"; you: You }
+  | { type: "wallet"; word: WalletWord }
   | null;
 
 const readYou = (fields: JsonObject): { type: "you"; you: You } | null => {
@@ -92,6 +111,27 @@ const readYou = (fields: JsonObject): { type: "you"; you: You } | null => {
   return fit ? { type: "you", you: { glass, id, why } } : null;
 };
 
+const textOr = (value: Json | undefined): string | null =>
+  isText(value) ? value : null;
+
+const readWallet = (fields: JsonObject): Heard => {
+  const held = readRecord(fields.holder ?? null);
+  const look = readLook(fields.holder);
+
+  return {
+    type: "wallet",
+    word: {
+      holder:
+        held && look && isFinite(held.days) && isFinite(held.coins)
+          ? { ...look, coins: held.coins, days: held.days }
+          : null,
+      once: textOr(fields.once),
+      pass: textOr(fields.pass),
+      why: textOr(fields.why),
+    },
+  };
+};
+
 /** Reads what the server sent about the fish. */
 export const readHeard = (text: string): Heard => {
   const fields = readRecord(text);
@@ -101,6 +141,10 @@ export const readHeard = (text: string): Heard => {
       fish: fields.fish.flatMap((one) => readFish(one) ?? []),
       type: "fish",
     };
+  }
+
+  if (fields?.type === WALLET_MESSAGE) {
+    return readWallet(fields);
   }
 
   return fields?.type === YOU_MESSAGE ? readYou(fields) : null;

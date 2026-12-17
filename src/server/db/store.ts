@@ -523,6 +523,21 @@ const MIGRATIONS: readonly string[] = [
     told_at INTEGER
   );
   `,
+  // What each visiting fish is called by its looks, and the wallets holders
+  // have shown to be theirs, with what each holds and since when.
+  `
+  ALTER TABLE fish_doings ADD COLUMN name TEXT NOT NULL DEFAULT 'fish';
+  CREATE TABLE holders (
+    wallet TEXT PRIMARY KEY,
+    coins REAL NOT NULL,
+    most REAL NOT NULL,
+    since INTEGER NOT NULL,
+    falling INTEGER NOT NULL DEFAULT 0,
+    asked_at INTEGER NOT NULL,
+    seen_at INTEGER NOT NULL
+  );
+  CREATE INDEX holders_asked_at ON holders (asked_at);
+  `,
 ];
 
 /**

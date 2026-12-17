@@ -1,6 +1,6 @@
 # Contributing to Kotako
 
-Thank you for your interest in contributing! Bug reports, fixes and improvements to the docs are all welcome. For anything bigger, like a new place on the reef, a new thing Kotako can do or a change to how the mind takes its turns, please [open an issue](https://github.com/0xiswatching/kotako/issues/new/choose) first so we can agree on the approach before you write the code.
+Thank you for your interest in contributing! Bug reports, fixes and improvements to the docs are all welcome. For anything bigger, like a new place on the reef, a new thing Kotako can do or a change to how the mind takes its turns, please [open an issue](https://github.com/0xkumapaw/kotako/issues/new/choose) first so we can agree on the approach before you write the code.
 
 ## Scope
 
@@ -15,7 +15,7 @@ Kotako is one octopus on one small reef, and some things are left out on purpose
 
 ## Source Code
 
-Kotako's source code is hosted on GitHub at [0xiswatching/kotako](https://github.com/0xiswatching/kotako). The [docs](../docs) explain how each part works, and it is worth reading the page for the part you mean to change before you start.
+Kotako's source code is hosted on GitHub at [0xkumapaw/kotako](https://github.com/0xkumapaw/kotako). The [docs](../docs) explain how each part works, and it is worth reading the page for the part you mean to change before you start.
 
 - `src/world/` - The simulation: places, needs, weather and the clock. Plain TypeScript with no dependencies, shared by the Worker and the viewer.
 - `src/server/` - The Worker and the Durable Object, which keeps the world, runs the heartbeat and gives the mind its turns
@@ -136,7 +136,7 @@ Changesets wait on `main` until a release. A pull request named **Version Packag
 
 ## Reporting Issues
 
-Use the GitHub [issue tracker](https://github.com/0xiswatching/kotako/issues) to report bugs and suggest features:
+Use the GitHub [issue tracker](https://github.com/0xkumapaw/kotako/issues) to report bugs and suggest features:
 
 - Check if the issue already exists before creating a new one
 - Provide a clear description with examples

@@ -44,6 +44,7 @@ import { shownOf, useThought } from "../hud/use-thought.ts";
 import { Welcome, useWelcome } from "../hud/welcome.tsx";
 import { RESIDENT_NAMES, Who } from "../hud/who.tsx";
 import type { You } from "../live/fish-messages.ts";
+import type { Holding } from "../live/use-holder.ts";
 import { useKotako } from "../live/use-kotako.ts";
 import { useNow } from "../live/use-now.ts";
 import { Brain } from "../panels/brain.tsx";
@@ -339,6 +340,8 @@ interface WorldProps {
   /** This viewer's fish, and a way to ask things of it. */
   you: You;
   ask: (ask: FishAsk) => void;
+  /** Swimming as the fish a wallet's coins make of this viewer. */
+  holding: Holding;
   /** The room a visitor is looking round, or null to follow Kotako. */
   room: Room | null;
   /** Opens a thing set out in the picture on the gallery's page. */
@@ -414,6 +417,7 @@ const World = ({
   onRide,
   you,
   ask,
+  holding,
   room,
   onPiece,
   onReturn,
@@ -509,6 +513,7 @@ const World = ({
         {bare || reading ? null : (
           <FishPad
             ask={ask}
+            holding={state.coin === undefined ? null : holding}
             onRide={onRide}
             riding={visitors.riding}
             you={you}
@@ -583,7 +588,7 @@ const useRide = (yours: string | null) => {
  * everything else there is to see opens over it.
  */
 export const Reef = ({ opened }: IslandProps) => {
-  const { ask, connected, fish, getNow, state, you } = useKotako();
+  const { ask, connected, fish, getNow, holding, state, you } = useKotako();
   const { riding, onRide } = useRide(you.id);
 
   const visitors = useMemo(
@@ -654,6 +659,7 @@ export const Reef = ({ opened }: IslandProps) => {
                 }
           }
           ask={ask}
+          holding={holding}
           onMet={noted ? meet : null}
           onRide={onRide}
           onTap={onTap}

@@ -128,6 +128,7 @@ describe("the page on Kotako's coin", () => {
     expect(wordsOf(within, "h3")).toStrictEqual([
       "The coin",
       "Who holds the most",
+      "Swim as a holder",
     ]);
     expect(wordsOf(within, "code")).toStrictEqual([MINT]);
   });
@@ -135,7 +136,7 @@ describe("the page on Kotako's coin", () => {
   it("lists who holds the most, biggest first, by the start of each address", async () => {
     const within = await draw(<Treasure coin={READ} />);
 
-    expect(wordsOf(within, "li")).toStrictEqual([
+    expect(wordsOf(within, "ol > li")).toStrictEqual([
       "BenBenBe…5.12%",
       "AnnaAnna…3.00%",
     ]);
@@ -144,10 +145,23 @@ describe("the page on Kotako's coin", () => {
   it("says nobody has been read while nobody has", async () => {
     const within = await draw(<Treasure coin={UNREAD} />);
 
-    expect(wordsOf(within, "li")).toStrictEqual([]);
+    expect(wordsOf(within, "ol > li")).toStrictEqual([]);
     expect(wordsOf(within, "p")).toContain(
       "Nobody the reef has been able to read yet."
     );
+  });
+
+  it("says what each kind of holder swims as, and for how much", async () => {
+    const within = await draw(<Treasure coin={UNREAD} />);
+    const section = within.querySelector("[aria-labelledby=swimming]");
+
+    expect(section === null ? [] : wordsOf(section, "li")).toStrictEqual([
+      "A fish with gold about itany at all",
+      "A parrotfish100,000 or more",
+      "A manta1,000,000 or more",
+      "A whale shark5,000,000 or more",
+    ]);
+    expect(section?.textContent).toContain("at 7, 30, 90 days held");
   });
 
   it("says what is sent back for a kept gift, and from where, on a reef that sends any", async () => {

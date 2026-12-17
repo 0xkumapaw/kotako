@@ -14,6 +14,8 @@ import { useEffect, useState } from "react";
 
 import type { FishAsk, Gesture } from "../../world/fish.ts";
 import type { You } from "../live/fish-messages.ts";
+import type { Holding } from "../live/use-holder.ts";
+import { HolderKey, HolderPane } from "./holder-pane.tsx";
 import { FOCUS, ICON, KEY, PANE } from "./surface.ts";
 import { Tip } from "./tip.tsx";
 
@@ -105,6 +107,8 @@ interface FishPadProps {
   /** Whether the camera rides behind the fish, and a way to change that. */
   riding: boolean;
   onRide: () => void;
+  /** What there is for a holder, or null on a reef with no coin. */
+  holding: Holding | null;
 }
 
 interface RideKeyProps {
@@ -137,8 +141,15 @@ const RideKey = ({ riding, onRide }: RideKeyProps) => {
  * What a fish can do, for a visitor who is one, with a line on how to get
  * about: a tap on the sea floor to swim there, or on Kotako to follow it.
  */
-export const FishPad = ({ you, ask, riding, onRide }: FishPadProps) => {
+export const FishPad = ({
+  you,
+  ask,
+  riding,
+  onRide,
+  holding,
+}: FishPadProps) => {
   const why = useWhy(you);
+  const [choosing, setChoosing] = useState(false);
 
   if (you.id === null) {
     return null;
@@ -152,7 +163,8 @@ export const FishPad = ({ you, ask, riding, onRide }: FishPadProps) => {
       <p className="text-center text-sm/5 font-medium text-pretty">
         {why ?? "Tap the sea floor to swim there, or tap Kotako to follow it."}
       </p>
-      <div className="flex items-center gap-2">
+      {holding !== null && choosing ? <HolderPane holding={holding} /> : null}
+      <div className="flex items-center gap-1.5 sm:gap-2">
         {DOINGS.map(([doing, name, Icon]) => {
           const left = doing === "glass" ? you.glass : null;
           const label = left === null ? name : `${name} (${left} left today)`;
@@ -184,6 +196,14 @@ export const FishPad = ({ you, ask, riding, onRide }: FishPadProps) => {
         })}
         <span aria-hidden="true" className="bg-foam/30 mx-0.5 h-6 w-px" />
         <RideKey onRide={onRide} riding={riding} />
+        {holding === null ? null : (
+          <HolderKey
+            onOpen={() => {
+              setChoosing(!choosing);
+            }}
+            open={choosing}
+          />
+        )}
       </div>
     </section>
   );

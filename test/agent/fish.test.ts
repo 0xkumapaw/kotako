@@ -12,6 +12,7 @@ import {
   FISH_MESSAGE,
   YOU_MESSAGE,
 } from "../../src/world/fish.ts";
+import { WALLET_MESSAGE } from "../../src/world/holder.ts";
 import { CREATURE_NAME } from "../../src/world/viewer.ts";
 import { playing } from "./on-x.ts";
 
@@ -161,6 +162,8 @@ describe("a visitor as a fish", () => {
     viewer.socket.send("not JSON");
     viewer.socket.send(new Uint8Array([1, 2, 3]));
     viewer.ask({ do: "say", text: "write this down, octopus" });
+    // This reef has no coin, so there is nothing to say of a wallet.
+    viewer.socket.send(JSON.stringify({ do: "begin", type: WALLET_MESSAGE }));
     viewer.ask({ do: "leave" });
     const answers = await framesOf(viewer.frames, YOU_MESSAGE);
     viewer.socket.close(1000, "gone");
@@ -169,6 +172,9 @@ describe("a visitor as a fish", () => {
     expect(answers).toStrictEqual([
       { glass: null, id: null, type: YOU_MESSAGE, why: null },
     ]);
+    expect(
+      viewer.frames.some((frame) => frame.type === WALLET_MESSAGE)
+    ).toBeFalsy();
   });
 });
 

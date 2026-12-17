@@ -9,6 +9,8 @@ import type { ClockSync } from "./clock-sync.ts";
 import { worldNow } from "./clock-sync.ts";
 import { readHeard } from "./fish-messages.ts";
 import type { Heard, You } from "./fish-messages.ts";
+import { useHolder } from "./use-holder.ts";
+import type { HolderEar, Holding } from "./use-holder.ts";
 
 const NOBODY: You = { glass: null, id: null, why: null };
 
@@ -27,6 +29,8 @@ export interface Live {
   you: You;
   /** Asks something of this viewer's fish. */
   ask: (ask: FishAsk) => void;
+  /** Swimming as the fish a wallet's coins make of them. */
+  holding: Holding;
 }
 
 const isClockMessage = (value: unknown): value is ClockMessage =>
@@ -57,6 +61,7 @@ interface Ear {
   setYou: (you: You) => void;
   /** Asks for this viewer's fish again. */
   rejoin: () => void;
+  holder: HolderEar;
 }
 
 /**
@@ -66,8 +71,13 @@ interface Ear {
  * it again.
  */
 const hearFish = (heard: Heard, ear: Ear): void => {
+  if (heard?.type === "wallet") {
+    ear.holder.hear(heard.word);
+  }
+
   if (heard?.type === "fish") {
     ear.setFish(heard.fish);
+    ear.holder.seated();
 
     if (
       ear.wanted.current &&
@@ -87,8 +97,9 @@ const hearFish = (heard: Heard, ear: Ear): void => {
 
 /**
  * Watches Kotako's world. The server sends its state and its clock, and
- * nothing sent from here can change either. The one thing sent from here is
- * what a visitor asks of the fish they swim as.
+ * nothing sent from here can change either. All that is sent from here is
+ * what a visitor asks of the fish they swim as, and about the wallet it
+ * goes by.
  */
 export const useKotako = (): Live => {
   const [connected, setConnected] = useState(false);
@@ -103,6 +114,12 @@ export const useKotako = (): Live => {
   const mine = useRef<string | null>(null);
   const socket = useRef<{ send: (text: string) => void } | null>(null);
 
+  const send = useCallback((text: string): void => {
+    socket.current?.send(text);
+  }, []);
+
+  const { ear, holding } = useHolder(send);
+
   const agent = useAgent<ViewerState | null>({
     agent: "CreatureAgent",
     name: CREATURE_NAME,
@@ -111,6 +128,7 @@ export const useKotako = (): Live => {
       mine.current = null;
       setYou(NOBODY);
       setFish([]);
+      ear.lost();
     },
     onMessage: (message) => {
       const clock = isText(message.data) ? readClock(message.data) : null;
@@ -123,11 +141,10 @@ export const useKotako = (): Live => {
       }
 
       hearFish(isText(message.data) ? readHeard(message.data) : null, {
+        holder: ear,
         mine,
         rejoin: () => {
-          socket.current?.send(
-            JSON.stringify({ do: "join", type: ASK_MESSAGE })
-          );
+          send(JSON.stringify({ do: "join", type: ASK_MESSAGE }));
         },
         setFish,
         setYou,
@@ -173,6 +190,7 @@ export const useKotako = (): Live => {
     connected,
     fish,
     getNow,
+    holding,
     state: synced ? (agent.state ?? null) : null,
     you,
   };

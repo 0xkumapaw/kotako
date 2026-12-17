@@ -37,6 +37,8 @@ export interface FakeChain {
   /** What the treasury has, in SOL, and in accounts of the coin. */
   sol: number;
   treasuryCoins: number[];
+  /** What a wallet has of the coin, by its address, where it is not the treasury. */
+  held: Record<string, number>;
   /** Questions it is too busy to answer, by their names. */
   busy: string[];
   /** What a wallet has in lamports, by its address, where it is not `sol`. */
@@ -138,13 +140,18 @@ const answerTo = (chain: FakeChain, { method, params }: Question): Json => {
     }
 
     case "getTokenAccountsByOwner": {
+      const [wallet] = params;
+      const held = isText(wallet) ? chain.held[wallet] : undefined;
+
       return valued(
-        chain.treasuryCoins.map((coins, index) => ({
-          account: {
-            data: { parsed: { info: { tokenAmount: amount(coins) } } },
-          },
-          pubkey: `treasury-account-${index}`,
-        }))
+        (held === undefined ? chain.treasuryCoins : [held]).map(
+          (coins, index) => ({
+            account: {
+              data: { parsed: { info: { tokenAmount: amount(coins) } } },
+            },
+            pubkey: `treasury-account-${index}`,
+          })
+        )
       );
     }
 
@@ -210,6 +217,7 @@ export const createFakeSolana = (
       blockhash: "7Jwz6CkR4rYxw8gPRcVpCpXWyQSRPk9nzTUY3srAqfGw",
       busy: [],
       height: 1000,
+      held: {},
       lamports: {},
       launched: true,
       refusing: null,

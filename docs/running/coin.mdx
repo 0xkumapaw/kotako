@@ -53,6 +53,12 @@ Every five minutes of real time the reef asks Solana about the coin, and keeps t
 
 Reading goes on while Kotako is asleep or [paused](/docs/running/admin), as it costs nothing. If one half cannot be read, the other still is, and the half that failed is kept as it last was. The Worker logs why. A coin that has not been launched has no holders to give, so until it is there are none.
 
+## What a holder swims as
+
+A visitor who holds the coin can show that a wallet is theirs, by having it sign a message, and swims on the reef as [a fish that goes by what it holds](/docs/viewer/fish#a-holders-fish). It is there on any reef with a coin, and needs no setting. How much each kind of fish takes is in `src/world/holder.ts`.
+
+The reef asks Solana what such a wallet holds when it signs, every five minutes while its fish is about and once a day otherwise, one wallet every ten seconds at the most. The public server answers this. Nothing is ever asked of a visitor's wallet but that message: the page makes no transaction, and the reef cannot move what is in it.
+
 ## What viewers are sent
 
 What was read is sent to every viewer as `coin`, in [the live state](/docs/viewer/live):

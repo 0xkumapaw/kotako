@@ -24,9 +24,13 @@ const KOTAKO = { x: 400, y: 300 };
 const SEAT: Seat = {
   fish: null,
   gesturedAt: 0,
+  holder: null,
   hue: 0.62,
+  once: null,
   pattern: 1,
+  plain: { hue: 0.62, pattern: 1 },
   swamAt: 0,
+  wallet: null,
   who: "from:somewhere",
 };
 
@@ -45,6 +49,7 @@ const BY_KOTAKO: VisitorFish = {
   follows: true,
   from: besideKotako("by", KOTAKO),
   gesture: null,
+  holder: null,
   hue: SEAT.hue,
   id: "by",
   pattern: SEAT.pattern,
@@ -237,9 +242,22 @@ describe("what else a fish does", () => {
   });
 });
 
+describe("a holder's fish", () => {
+  it("shows its kind and its age, and nothing of what is held", () => {
+    const seat = {
+      ...SEAT,
+      holder: { age: 1, coins: 1_500_000, days: 12, kind: "manta" as const },
+    };
+
+    expect(
+      answerAsk(seat, { do: "join" }, REEF).seat.fish?.holder
+    ).toStrictEqual({ age: 1, kind: "manta" });
+  });
+});
+
 describe("what Kotako is told of the fish", () => {
   it("is sea glass as news, by the fish's colour", () => {
-    expect(newsOfGlass(0.62, 77)).toStrictEqual({
+    expect(newsOfGlass("blue fish", 77)).toStrictEqual({
       at: 77,
       kind: "fish",
       text: "A little blue fish left Kotako a bit of sea glass.",
@@ -249,27 +267,31 @@ describe("what Kotako is told of the fish", () => {
   it("is what each fish did, and how often, once", () => {
     expect(
       describeDoings([
-        { hue: 0.62, id: 1, kind: "bubbles" },
-        { hue: 0.62, id: 2, kind: "bubbles" },
-        { hue: 0, id: 3, kind: "nudge" },
-        { hue: 0.95, id: 4, kind: "loop" },
-        { hue: 0.95, id: 5, kind: "loop" },
-        { hue: 0.95, id: 6, kind: "loop" },
-        { hue: 0.95, id: 7, kind: "a song" },
+        { id: 1, kind: "bubbles", name: "blue fish" },
+        { id: 2, kind: "bubbles", name: "blue fish" },
+        { id: 3, kind: "nudge", name: "red manta" },
+        { id: 4, kind: "loop", name: "pink fish" },
+        { id: 5, kind: "loop", name: "pink fish" },
+        { id: 6, kind: "loop", name: "pink fish" },
+        { id: 7, kind: "a song", name: "pink fish" },
       ])
     ).toStrictEqual([
       "a blue fish blew bubbles at you twice",
-      "a red fish nudged you",
+      "a red manta nudged you",
       "a pink fish did a loop by you 3 times",
     ]);
   });
 
   it("is a few things at the most", () => {
-    const many = [0, 0.1, 0.2, 0.3, 0.45, 0.62, 0.8, 0.95].map((hue, id) => ({
-      hue,
-      id,
-      kind: "loop",
-    }));
+    const many = [
+      "red",
+      "orange",
+      "yellow",
+      "green",
+      "teal",
+      "blue",
+      "pink",
+    ].map((colour, id) => ({ id, kind: "loop", name: `${colour} fish` }));
 
     expect(describeDoings(many)).toHaveLength(6);
   });

@@ -1,3 +1,5 @@
+import type { HolderLook } from "./holder.ts";
+import { HOLDER_NAMES } from "./holder.ts";
 import type { Point } from "./map.ts";
 import { MAP_HEIGHT, MAP_WIDTH } from "./map.ts";
 import { hashUnit } from "./random.ts";
@@ -59,6 +61,8 @@ export interface VisitorFish {
   hue: number;
   /** Which of the patterns it wears. */
   pattern: number;
+  /** What it swims as for a holder of the reef's coin, or null for anyone else. */
+  holder: HolderLook | null;
   /** Where it set off from. */
   from: Point;
   /** Where it is going. Where it follows Kotako, where it set off towards. */
@@ -183,6 +187,13 @@ const COLOURS = [
 /** What a fish's colour is called, for Kotako and for the diary. */
 export const colourOf = (hue: number): string =>
   COLOURS[Math.floor((((hue % 1) + 1) % 1) * COLOURS.length)] ?? "red";
+
+/**
+ * What a fish is called by its looks, for Kotako and for the diary: its
+ * colour, and what kind of fish it is where that is something to see.
+ */
+export const nameOfFish = (hue: number, holder: HolderLook | null): string =>
+  `${colourOf(hue)} ${holder === null ? "fish" : HOLDER_NAMES[holder.kind]}`;
 
 /** What the world says a fish did, for Kotako and for the diary. */
 export const GESTURE_WORDS: Readonly<Record<Gesture, string>> = {

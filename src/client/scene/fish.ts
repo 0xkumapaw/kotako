@@ -87,6 +87,8 @@ export interface Look {
   crest?: number;
   /** Whether it has an eye that can be seen, as one seen close to has. */
   eyed?: boolean;
+  /** How big that eye is beside the usual, for a fish that is big itself. */
+  eye?: number;
 }
 
 const LOOKS: Readonly<Record<FishKind, Look>> = {
@@ -152,7 +154,10 @@ const fin = (into: Form, a: Vec, b: Vec, c: Vec, colour: Rgb): void => {
  * How much of its depth and its width a body has so far along it, between
  * the two rings that spot lies between.
  */
-const girthAt = (rings: Rings, along: number): readonly [number, number] => {
+export const girthAt = (
+  rings: Rings,
+  along: number
+): readonly [number, number] => {
   let girth: readonly [number, number] = [0, 0];
 
   for (const [index, [from, deep, wide]] of rings.entries()) {
@@ -168,10 +173,10 @@ const girthAt = (rings: Rings, along: number): readonly [number, number] => {
 };
 
 /** How far off the skin an eye stands, as a share of the body's width. */
-const EYE_PROUD = 1.3;
+const EYE_PROUD = 0.3;
 
 /** How far off the skin the light in it stands, as a share of the same. */
-const GLINT_PROUD = 1.45;
+const GLINT_PROUD = 0.45;
 
 /** How many corners an eye has: enough for it to be round at the size it is. */
 const EYE_CORNERS = 6;
@@ -187,12 +192,15 @@ const eyes = (form: Form, look: Look): void => {
   const [tall, across] = girthAt(look.rings ?? RINGS, 0.5 - EYE_BACK);
   const high = ((deep * long) / 2) * tall;
   const broad = ((wide * long) / 2) * across;
-  const size = clamp(high * EYE_SIZE, long * EYE_LEAST, long * EYE_MOST);
+  const { eye = 1 } = look;
+
+  const size = clamp(high * EYE_SIZE, long * EYE_LEAST, long * EYE_MOST) * eye;
+
   const level = high * EYE_HIGH;
 
   // A body is a diamond end on: its sides close in towards its back.
   const skin = (up: number, proud: number): number =>
-    broad * Math.max(0.3, 1 - Math.abs(up) / high) * proud;
+    broad * Math.max(0.3, 1 - Math.abs(up) / high) * (1 + proud * eye);
 
   for (const side of [-1, 1]) {
     const at = (forward: number, up: number, proud = EYE_PROUD): Vec => [
@@ -303,11 +311,13 @@ export interface Drawn {
   long: number;
   /** Where its first number is among the mesh's. */
   from: number;
+  /** How far its wings beat, for one that swims with wings and not its tail. */
+  flaps: number;
 }
 
 /** Writes one fish into the mesh, bent, turned and set down where it is. */
 export const place = (
-  { from, long, still }: Drawn,
+  { flaps, from, long, still }: Drawn,
   { at, heading, lift, pitch, size, stroke }: Swimmer,
   positions: Float32Array
 ): void => {
@@ -319,13 +329,20 @@ export const place = (
 
   for (let corner = 0; corner < still.length; corner += 3) {
     const along = still[corner] ?? 0;
-    const high = still[corner + 1] ?? 0;
+    const out = Math.abs(still[corner + 2] ?? 0);
+
+    // A wing beats more the further out it is, and its tip comes after.
+    const high =
+      (still[corner + 1] ?? 0) + flaps * out * Math.sin(stroke - out);
+
     // The wave grows from nothing at the nose to its whole swing at the tail.
     const back = clamp(0.5 - along / long, 0, 1);
 
     const aside =
       (still[corner + 2] ?? 0) +
-      long * SWING * back * back * Math.sin(stroke - back * WAVE);
+      (flaps === 0
+        ? long * SWING * back * back * Math.sin(stroke - back * WAVE)
+        : 0);
 
     const forward = (along * level - high * up) * size;
     const index = from + corner;
@@ -364,6 +381,10 @@ export const face = (positions: Float32Array, normals: Float32Array): void => {
 export interface Party {
   look: Look;
   count: number;
+  /** Its own form, for one that is not built as a fish is. */
+  form?: Form;
+  /** How far its wings beat, for one with wings. */
+  flaps?: number;
 }
 
 /** A lot of fish drawn as one mesh. */
@@ -386,12 +407,20 @@ export const createShoal = (
   const drawn: Drawn[] = [];
   let total = 0;
 
-  for (const [school, { count, look }] of parties.entries()) {
-    const form = fishForm(look);
+  for (const [school, party] of parties.entries()) {
+    const { count, flaps = 0, look } = party;
+    const form = party.form ?? fishForm(look);
     const still = new Float32Array(form.positions);
 
     for (let index = 0; index < count; index += 1) {
-      drawn.push({ from: total, index, long: look.long, school, still });
+      drawn.push({
+        flaps,
+        from: total,
+        index,
+        long: look.long,
+        school,
+        still,
+      });
       colours.push(...form.colours);
       total += still.length;
     }
