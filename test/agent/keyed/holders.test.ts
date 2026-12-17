@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { REAL_DAY_MS } from "../../../src/server/budget.ts";
 import type { CreatureAgent } from "../../../src/server/creature-agent.ts";
+import { tellEmpty } from "../../../src/server/holders.ts";
 import type { JsonObject } from "../../../src/server/json.ts";
 import { encodeBase58 } from "../../../src/server/solana/base58.ts";
 import { newSecret, walletFrom } from "../../../src/server/solana/keys.ts";
@@ -197,7 +198,7 @@ describe("a holder's wallet", () => {
     solana.chain.busy = ["getTokenAccountsByOwner"];
     const unread = await prove(await connect("10.1.2.2"), other);
 
-    expect(nothing.why).toBe("There is none of Kotako's coin in that wallet.");
+    expect(nothing.why).toBe(tellEmpty(empty.address));
     expect([tooSoon.why, unread.why]).toStrictEqual([
       "The reef could not read that wallet just now. Try again soon.",
       "The reef could not read that wallet just now. Try again soon.",
@@ -209,14 +210,20 @@ describe("a holder's wallet", () => {
     const solana = await onReef({ [wallet.address]: 150_000 });
     const first = await connect("10.1.3.1");
     const { pass } = await prove(first, wallet);
-    const read = solana.asked.length;
+
+    // The reef reads the coin itself now and then, which is none of this.
+    const ofWallet = () =>
+      solana.asked.filter((one) => JSON.stringify(one).includes(wallet.address))
+        .length;
+
+    const read = ofWallet();
     const second = await connect("10.1.3.2");
     const again = await second.ask({ do: "again", pass: pass ?? "" });
 
     const left = first.frames.findLast(({ type }) => type === WALLET_MESSAGE);
 
     expect(again.holder).toMatchObject({ kind: "parrotfish" });
-    expect(solana.asked).toHaveLength(read);
+    expect(ofWallet()).toBe(read);
     expect(left).toMatchObject({
       holder: null,
       why: "Your wallet's fish is swimming from another page now.",

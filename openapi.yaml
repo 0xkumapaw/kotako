@@ -1290,8 +1290,8 @@ components:
 
     SentShell:
       type: object
-      description: One shell the reef sent for a kept gift, once it has landed.
-      required: [signature, sol, day]
+      description: One shell the reef sent for a kept gift, or what it sent for a pearl a holder found, once it has landed.
+      required: [signature, sol, day, pearl]
       properties:
         signature:
           type: string
@@ -1301,7 +1301,10 @@ components:
           description: How much it was, in SOL.
         day:
           type: integer
-          description: The day its gift was kept, as the real time, in milliseconds, of the midnight UTC that day began at. The hour is left out.
+          description: The day its gift was kept or its pearl was found, as the real time, in milliseconds, of the midnight UTC that day began at. The hour is left out.
+        pearl:
+          type: boolean
+          description: Whether it was for a pearl a holder found, and not for a gift.
 
     ShellsPage:
       type: object

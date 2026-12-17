@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { hourOfDay } from "../../world/clock.ts";
 import { advanceCreature } from "../../world/creature.ts";
 import { moodOf } from "../../world/feelings.ts";
-import type { VisitorFish } from "../../world/fish.ts";
 import { AT_SPOT } from "../../world/home.ts";
 import type { Room } from "../../world/home.ts";
 import type { PlaceId, Point } from "../../world/map.ts";
@@ -104,14 +103,10 @@ interface IslandSceneProps {
    */
   covered?: number;
   /**
-   * The fish visitors swim as, which is this viewer's, and whether the
-   * camera rides behind it.
+   * The fish visitors swim as, and of this viewer's own, which it is, how
+   * the camera rides with it, what steers it and the pearl it can see.
    */
-  visitors?: {
-    fish: readonly VisitorFish[];
-    yours: string | null;
-    riding?: boolean;
-  };
+  visitors?: Pick<VisitorView, "fish" | "helm" | "pearl" | "riding" | "yours">;
   /**
    * Whom the camera follows, and over whose head `overhead` is hung: Kotako
    * unless it is the whale's calf.

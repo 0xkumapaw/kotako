@@ -1,5 +1,6 @@
 import {
   Bubbles,
+  Eye,
   Fish,
   FishOff,
   Gem,
@@ -13,9 +14,11 @@ import type { LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import type { FishAsk, Gesture } from "../../world/fish.ts";
-import type { You } from "../live/fish-messages.ts";
+import type { You, PearlWord } from "../live/fish-messages.ts";
 import type { Holding } from "../live/use-holder.ts";
+import type { RideView } from "../scene/camera.ts";
 import { HolderKey, HolderPane } from "./holder-pane.tsx";
+import { PearlLine } from "./pearl-line.tsx";
 import { FOCUS, ICON, KEY, PANE } from "./surface.ts";
 import { Tip } from "./tip.tsx";
 
@@ -104,30 +107,48 @@ const useWhy = (you: You): string | null => {
 interface FishPadProps {
   you: You;
   ask: (ask: FishAsk) => void;
-  /** Whether the camera rides behind the fish, and a way to change that. */
-  riding: boolean;
-  onRide: () => void;
+  /** How the camera rides with the fish, if it does, and a way to change that. */
+  riding: RideView | null;
+  onRide: (view: RideView | null) => void;
   /** What there is for a holder, or null on a reef with no coin. */
   holding: Holding | null;
+  /** How a holder's hunt for a pearl is going, if they are on one. */
+  pearl: PearlWord | null;
 }
 
-interface RideKeyProps {
-  riding: boolean;
-  onRide: () => void;
+type RideKeyProps = Pick<FishPadProps, "onRide" | "riding">;
+
+/** What the camera key does next, with what it is called and its picture. */
+interface Next {
+  view: RideView | null;
+  label: string;
+  Icon: LucideIcon;
 }
 
-/** Has the camera ride behind the fish, or go back to watching Kotako. */
+/** The way round the views: behind the fish, in its eyes, and on Kotako. */
+const nextFrom = (riding: RideView | null): Next => {
+  if (riding === null) {
+    return { Icon: Video, label: "Swim behind your fish", view: "behind" };
+  }
+
+  return riding === "behind"
+    ? { Icon: Eye, label: "See through your fish\u2019s eyes", view: "eyes" }
+    : { Icon: VideoOff, label: "Back to watching Kotako", view: null };
+};
+
+/** Takes the camera from one way of seeing the fish to the next. */
 const RideKey = ({ riding, onRide }: RideKeyProps) => {
-  const Icon = riding ? VideoOff : Video;
-  const label = riding ? "Back to watching Kotako" : "Ride behind your fish";
+  const { Icon, label, view } = nextFrom(riding);
 
   return (
     <div className="group relative">
       <button
         aria-label={label}
-        aria-pressed={riding}
-        className={`${KEY} ${FOCUS} aria-pressed:bg-terracotta`}
-        onClick={onRide}
+        className={`${KEY} ${FOCUS}`}
+        data-camera=""
+        onClick={() => {
+          onRide(view);
+        }}
         type="button"
       >
         <Icon aria-hidden="true" className={`size-5 ${ICON}`} />
@@ -139,7 +160,7 @@ const RideKey = ({ riding, onRide }: RideKeyProps) => {
 
 /**
  * What a fish can do, for a visitor who is one, with a line on how to get
- * about: a tap on the sea floor to swim there, or on Kotako to follow it.
+ * about: the keys or the stick to steer it, and a tap on Kotako to follow it.
  */
 export const FishPad = ({
   you,
@@ -147,6 +168,7 @@ export const FishPad = ({
   riding,
   onRide,
   holding,
+  pearl,
 }: FishPadProps) => {
   const why = useWhy(you);
   const [choosing, setChoosing] = useState(false);
@@ -160,10 +182,22 @@ export const FishPad = ({
       aria-label="Your fish"
       className={`flex flex-col items-center gap-2 px-3 pt-2 pb-2.5 [--pane-round:1.2rem] ${PANE}`}
     >
+      <PearlLine word={pearl} />
       <p className="text-center text-sm/5 font-medium text-pretty">
-        {why ?? "Tap the sea floor to swim there, or tap Kotako to follow it."}
+        {why ?? (
+          <>
+            <span className="pointer-coarse:hidden">
+              Swim with W A S D or the arrows. Drag to look round.
+            </span>
+            <span className="pointer-fine:hidden">
+              Swim with the stick. Drag the reef to look round.
+            </span>
+          </>
+        )}
       </p>
-      {holding !== null && choosing ? <HolderPane holding={holding} /> : null}
+      {holding !== null && choosing ? (
+        <HolderPane holding={holding} pearl={pearl} />
+      ) : null}
       <div className="flex items-center gap-1.5 sm:gap-2">
         {DOINGS.map(([doing, name, Icon]) => {
           const left = doing === "glass" ? you.glass : null;

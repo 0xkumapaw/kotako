@@ -121,6 +121,16 @@ export const purseFor = async (
 const under = (value: Json | undefined, name: string): Json | undefined =>
   isObject(value) ? value[name] : undefined;
 
+/** How many lamports there are in the wallet shells are sent from, or null if Solana will not say. */
+export const purseHolds = async ({
+  rpc,
+  wallet,
+}: Purse): Promise<number | null> => {
+  const held = under(await rpc("getBalance", [wallet.address]), "value");
+
+  return isNumber(held) ? held : null;
+};
+
 /** A shell signed and ready to send, or why none could be made ready. */
 export type Prepared =
   | { ok: true; signed: Signed; lastValid: number }
@@ -139,14 +149,12 @@ export const prepareShell = async (
   to: string,
   lamports: number
 ): Promise<Prepared> => {
-  const [balance, latest] = await Promise.all([
-    rpc("getBalance", [wallet.address]),
+  const [held, latest] = await Promise.all([
+    purseHolds({ rpc, wallet }),
     rpc("getLatestBlockhash", [{ commitment: "confirmed" }]),
   ]);
 
-  const held = under(balance, "value");
-
-  if (!isNumber(held) || held < lamports + LAMPORTS_KEPT) {
+  if (held === null || held < lamports + LAMPORTS_KEPT) {
     return notReady("The wallet shells are sent from has not enough in it.");
   }
 
@@ -246,6 +254,8 @@ export type LandedRow = {
   signature: string;
   lamports: number;
   real_at: number;
+  /** 1 if it was for a pearl a holder found, and 0 if for a kept gift. */
+  pearl: number;
 };
 
 /** How many shells have landed in all, and how many lamports they come to. */
@@ -260,8 +270,9 @@ export const SHELLS_SHOWN = 50;
 
 /**
  * The reef's record of the shells it has sent, for anyone to read: each
- * that landed by the name it goes by on Solana, with how much it was and
- * the day its gift was kept. It says nothing of the gift or of who left it,
+ * that landed by the name it goes by on Solana, with how much it was, the
+ * day its gift was kept or its pearl was found, and which of the two it was
+ * for. It says nothing of the gift, or of who left it or found the pearl,
  * and gives the day and not the hour, so that the record itself does not
  * set a shell beside the gift it was for.
  */
@@ -271,6 +282,7 @@ export const ledgerOf = (
 ): ShellsPage => ({
   shells: landed.map((row) => ({
     day: spendingDayStart(row.real_at),
+    pearl: row.pearl === 1,
     signature: row.signature,
     sol: row.lamports / LAMPORTS_A_SOL,
   })),

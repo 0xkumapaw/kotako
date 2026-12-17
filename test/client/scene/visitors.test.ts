@@ -9,6 +9,7 @@ import {
 } from "three";
 
 import { heightAt } from "../../../src/client/scene/ground.ts";
+import { createHelm } from "../../../src/client/scene/helm.ts";
 import {
   colourFor,
   createVisitors,
@@ -17,7 +18,7 @@ import {
 } from "../../../src/client/scene/visitors.ts";
 import type { VisitorView } from "../../../src/client/scene/visitors.ts";
 import { GESTURE_SHOWN_MS, besideKotako } from "../../../src/world/fish.ts";
-import type { Gesture, VisitorFish } from "../../../src/world/fish.ts";
+import type { FishAsk, Gesture, VisitorFish } from "../../../src/world/fish.ts";
 import { HOLDER_KINDS } from "../../../src/world/holder.ts";
 
 const KOTAKO = { x: 400, y: 300 };
@@ -161,9 +162,8 @@ describe("the visitors' fish, drawn", () => {
     visitors.update(view([FISH]), 2, 0);
     visitors.dispose();
 
-    // The mark over the viewer's own, and the ring round it, are meshes of
-    // their own, and are always there.
-    expect([before, after, meshes()]).toStrictEqual([2, 3, 3]);
+    // The mark over the viewer's own is a mesh of its own, and is always there.
+    expect([before, after, meshes()]).toStrictEqual([1, 2, 2]);
   });
 
   it("marks the viewer's own fish, and no other", () => {
@@ -177,8 +177,11 @@ describe("the visitors' fish, drawn", () => {
     const notMine = mark?.visible;
     visitors.update(view([FISH], FISH.id), 0, 0);
 
-    expect(notMine).toBeFalsy();
-    expect(mark?.visible).toBeTruthy();
+    const mine = mark?.visible;
+    visitors.update({ ...view([FISH], FISH.id), riding: "behind" }, 0, 0);
+
+    // With the camera behind it, it needs no finding.
+    expect([notMine, mine, mark?.visible]).toStrictEqual([false, true, false]);
   });
 
   it("give where the viewer's own fish is, for the camera to ride behind", () => {
@@ -189,6 +192,61 @@ describe("the visitors' fish, drawn", () => {
     expect(others).toBeNull();
     expect(mine?.y).toBeGreaterThan(0);
     expect(Number.isFinite(mine?.heading)).toBeTruthy();
+  });
+
+  it("come round to a new way a little at a time", () => {
+    const visitors = createVisitors(new MeshLambertMaterial());
+    const way = { ...FISH, setOff: NOW - 200, to: { x: 480, y: 300 } };
+    const other = { ...way, to: { x: 380, y: 400 } };
+    const frame = { elapsed: 0.016, looks: 0 };
+    visitors.update(view([way], FISH.id), 0, 0, frame);
+    const turned = visitors.update(view([other], FISH.id), 0.016, 0, frame);
+
+    expect(turned?.heading).toBeGreaterThan(0);
+    expect(turned?.heading).toBeLessThan(1);
+  });
+
+  it("draw the viewer's own where the helm has it, and nothing of it from its own eyes", () => {
+    const visitors = createVisitors(new MeshLambertMaterial());
+    const asked: FishAsk[] = [];
+
+    const helm = createHelm((ask) => {
+      asked.push(ask);
+    });
+
+    helm.push({ x: 0, y: 1 });
+
+    const gold = { ...FISH, holder: { age: 1, kind: "manta" } } as const;
+    const own = { ...view([gold], FISH.id), helm, riding: "eyes" } as const;
+    visitors.update(own, 0, 0, { elapsed: 0.016, looks: Math.PI / 2 });
+
+    const mark = visitors.group.children.find(
+      (child) => child instanceof Mesh && child.geometry.type === "ConeGeometry"
+    );
+
+    const specks = visitors.group.children
+      .filter((child): child is InstancedMesh => child instanceof InstancedMesh)
+      .at(2);
+
+    expect(asked).toHaveLength(1);
+    expect(mark?.visible).toBeFalsy();
+    expect(specks && showing(specks)).toBe(0);
+  });
+
+  it("show the pearl the viewer's own is near enough to see, on the sand", () => {
+    const visitors = createVisitors(new MeshLambertMaterial());
+    const at = { x: 400, y: 320 };
+
+    const pearl = visitors.group.children.find(
+      (child) => child.type === "Group"
+    );
+
+    visitors.update(view([FISH], FISH.id), 0, 0);
+    const before = pearl?.visible;
+    visitors.update({ ...view([FISH], FISH.id), pearl: at }, 1, 0);
+
+    expect([before, pearl?.visible]).toStrictEqual([false, true]);
+    expect(pearl?.position.y).toBeCloseTo(heightAt(at));
   });
 
   it("grow the viewer's own mark as the camera pulls back, to be found", () => {

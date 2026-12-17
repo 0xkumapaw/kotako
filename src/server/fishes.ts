@@ -4,6 +4,8 @@ import {
   GESTURES,
   GESTURE_REST_MS,
   GESTURE_WORDS,
+  STEERS_MOST,
+  STEERS_WINDOW_MS,
   SWIM_REST_MS,
   besideKotako,
   fishAt,
@@ -44,6 +46,8 @@ export interface Seat {
   fish: VisitorFish | null;
   /** When their fish last set off somewhere, in real time. */
   swamAt: number;
+  /** How many times they have turned their fish by steering it, and since when. */
+  steered: { count: number; since: number };
   /** When their fish last did anything else, in real time. */
   gesturedAt: number;
 }
@@ -76,7 +80,8 @@ const isCoordinate = (value: Json | undefined): value is number =>
 
 /**
  * What a viewer asked of its fish, or null for anything else. A swim is to a
- * point on the map; nothing else carries anything.
+ * point on the map, and so is a turn of a fish that is steered; nothing else
+ * carries anything.
  */
 export const readAsk = (text: string): FishAsk | null => {
   const asked = readRecord(text);
@@ -93,13 +98,17 @@ export const readAsk = (text: string): FishAsk | null => {
 
   const to = readRecord(asked.to ?? null);
 
-  if (asked.do !== "swim" || to === null) {
+  if (to === null || !isCoordinate(to.x) || !isCoordinate(to.y)) {
     return null;
   }
 
-  return isCoordinate(to.x) && isCoordinate(to.y)
-    ? { do: "swim", to: onMap({ x: to.x, y: to.y }) }
-    : null;
+  const point = onMap({ x: to.x, y: to.y });
+
+  if (asked.do === "steer") {
+    return { do: "steer", to: point };
+  }
+
+  return asked.do === "swim" ? { do: "swim", to: point } : null;
 };
 
 /** Whether what a viewer sent is words, and not bytes. */
@@ -183,23 +192,49 @@ const join = (seat: Seat, reef: Reef): Answered => {
   return went({ ...seat, swamAt: reef.real }, newFish(seat, reef));
 };
 
+/** A fish on its way from where it is now. */
+const bound = (
+  fish: VisitorFish,
+  reef: Reef,
+  way: { follows: boolean; to: Point }
+): VisitorFish => ({
+  ...fish,
+  follows: way.follows,
+  from: fishAt(fish, reef.at, reef.kotako),
+  setOff: reef.at,
+  to: way.to,
+});
+
+/**
+ * Turns a fish that is being steered. It is asked for many times a second,
+ * so one that is asked for too often is let go by without a word.
+ */
+const steer = (
+  seat: Seat,
+  fish: VisitorFish,
+  reef: Reef,
+  to: Point
+): Answered => {
+  const over = reef.real - seat.steered.since >= STEERS_WINDOW_MS;
+  const steered = over ? { count: 0, since: reef.real } : seat.steered;
+
+  if (steered.count >= STEERS_MOST) {
+    return went(seat, fish);
+  }
+
+  return went(
+    { ...seat, steered: { ...steered, count: steered.count + 1 } },
+    bound(fish, reef, { follows: false, to })
+  );
+};
+
 /** Sets a fish off from where it is now. */
 const setOff = (
   seat: Seat,
   fish: VisitorFish,
   reef: Reef,
   way: { follows: boolean; to: Point }
-): Answered =>
-  went(
-    { ...seat, swamAt: reef.real },
-    {
-      ...fish,
-      follows: way.follows,
-      from: fishAt(fish, reef.at, reef.kotako),
-      setOff: reef.at,
-      to: way.to,
-    }
-  );
+): Answered => went({ ...seat, swamAt: reef.real }, bound(fish, reef, way));
 
 /** Why a gesture cannot be made just now, or null if it can. */
 const gestureBarred = (
@@ -249,8 +284,8 @@ const gesture = (
 
 /**
  * Answers what a viewer asked of its fish: does it, if it may be done, or
- * says why not. A fish swims once a second at most, and does anything else
- * once every few.
+ * says why not. A fish sets off once a second at most, unless it is being
+ * steered, and does anything else once every few.
  */
 export const answerAsk = (seat: Seat, ask: FishAsk, reef: Reef): Answered => {
   if (ask.do === "join") {
@@ -261,6 +296,10 @@ export const answerAsk = (seat: Seat, ask: FishAsk, reef: Reef): Answered => {
 
   if (fish === null || ask.do === "leave") {
     return went(seat, null);
+  }
+
+  if (ask.do === "steer") {
+    return steer(seat, fish, reef, ask.to);
   }
 
   if (ask.do === "swim" || ask.do === "follow") {

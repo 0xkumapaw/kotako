@@ -156,6 +156,33 @@ describe("a visitor as a fish", () => {
     expect(answers[1]?.why).toBe("Your fish needs a moment first.");
   });
 
+  it("is steered as often as a hand turns it, and everyone is shown it now and then", async () => {
+    const viewer = await connect({ "CF-Connecting-IP": "10.0.0.5" });
+    const watching = await connect({ "CF-Connecting-IP": "10.0.0.6" });
+    await framesOf(watching.frames, FISH_MESSAGE);
+    viewer.ask({ do: "join" });
+    const [you] = await framesOf(viewer.frames, YOU_MESSAGE);
+    await framesOf(watching.frames, FISH_MESSAGE, 2);
+
+    for (const x of [100, 200, 300, 400]) {
+      viewer.ask({ do: "steer", to: { x, y: 50 } });
+    }
+
+    await framesOf(watching.frames, FISH_MESSAGE, 3);
+    const seen = watching.frames.filter(({ type }) => type === FISH_MESSAGE);
+    const answers = viewer.frames.filter(({ type }) => type === YOU_MESSAGE);
+    await goes(you?.id);
+    viewer.socket.close(1000, "gone");
+    watching.socket.close(1000, "gone");
+
+    expect(seen).toHaveLength(3);
+    expect(seen[2]?.fish).toMatchObject([
+      { follows: false, id: you?.id, to: { x: 400, y: 50 } },
+    ]);
+    // Nothing is said back of a turn: there are too many of them.
+    expect(answers).toHaveLength(1);
+  });
+
   it("listens to nothing but what a fish can do", async () => {
     const viewer = await connect();
     await framesOf(viewer.frames, FISH_MESSAGE);

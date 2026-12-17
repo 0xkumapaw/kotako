@@ -108,6 +108,12 @@
     // given away. Leave `SHELL_SOL` empty to send none.
     "SHELL_SOL": "0.02",
     "SHELLS_A_DAY": "20",
+    // The pearl hunt, for holders of the coin: how much SOL one pearl is, and
+    // how many are hidden in a day, up to eight. Pearls are sent from the
+    // same wallet as shells, and count apart from them. With `PEARL_SOL`
+    // empty there is no hunt, and nothing is hidden or sent.
+    "PEARL_SOL": "",
+    "PEARLS_A_DAY": "5",
     // The post office Kotako writes to other creatures through, and the
     // domain Kotako is on its roster as. They do nothing until Kotako's key
     // is set, with `wrangler secret put MAIL_KEY`: the private half of the

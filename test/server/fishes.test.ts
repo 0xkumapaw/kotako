@@ -14,6 +14,8 @@ import {
   ASK_MESSAGE,
   FISH_MOST,
   GESTURE_REST_MS,
+  STEERS_MOST,
+  STEERS_WINDOW_MS,
   SWIM_REST_MS,
   besideKotako,
 } from "../../src/world/fish.ts";
@@ -29,6 +31,7 @@ const SEAT: Seat = {
   once: null,
   pattern: 1,
   plain: { hue: 0.62, pattern: 1 },
+  steered: { count: 0, since: 0 },
   swamAt: 0,
   wallet: null,
   who: "from:somewhere",
@@ -84,6 +87,10 @@ describe("what a viewer asks of its fish", () => {
     expect(readAsk(asked({ do: "swim", to: { x: 12, y: 34 } }))).toStrictEqual({
       do: "swim",
       to: { x: 12, y: 34 },
+    });
+    expect(readAsk(asked({ do: "steer", to: { x: 1, y: 2 } }))).toStrictEqual({
+      do: "steer",
+      to: { x: 1, y: 2 },
     });
     expect(
       readAsk(asked({ do: "swim", to: { x: -40, y: 99_999 } }))
@@ -176,6 +183,25 @@ describe("swimming", () => {
     expect(
       answerAsk(seat, { do: "follow" }, REEF).seat.fish?.follows
     ).toBeTruthy();
+  });
+
+  it("turns as often as a hand asks, and is let go by without a word past that", () => {
+    const to = { x: 60, y: 80 };
+    const ask = { do: "steer", to } as const;
+    let seat: Seat = { ...SEAT, fish: OFF, swamAt: REEF.real };
+
+    for (let turn = 0; turn < STEERS_MOST; turn += 1) {
+      ({ seat } = answerAsk(seat, ask, REEF));
+    }
+
+    const over = answerAsk(seat, { do: "steer", to: { x: 1, y: 1 } }, REEF);
+    const later = { ...REEF, real: REEF.real + STEERS_WINDOW_MS };
+    const after = answerAsk(seat, { do: "steer", to: { x: 1, y: 1 } }, later);
+
+    expect(seat.fish).toMatchObject({ follows: false, setOff: REEF.at, to });
+    expect(over).toStrictEqual({ done: null, seat, why: null });
+    expect(after.seat.fish?.to).toStrictEqual({ x: 1, y: 1 });
+    expect(after.seat.steered.count).toBe(1);
   });
 
   it("waits a moment between one swim and the next", () => {

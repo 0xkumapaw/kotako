@@ -10,9 +10,10 @@ Kotako's own pictures, for places outside the site. They are block prints in thr
 | `favicon.svg` | The mark, small. `public/favicon.svg` is the same file |
 | `x-profile-800.png` | The profile picture of [@kotakoworld](https://x.com/kotakoworld), on green. `x-profile-cream-800.png` is the same on paper. Both keep Kotako inside the circle X cuts |
 | `x-banner-1500x500.png` | The header of the same account, with the name. `x-banner-plain-1500x500.png` is the same without it |
+| `x-banner-reef-1500x500.png` | A header with the reef as it looks on the site, with the name. `x-banner-reef-plain-1500x500.png` has no name, and `x-banner-reef-noon-1500x500.png` is another at midday. They were made with fal (`google/nano-banana-3/edit`) from pictures of the scene and of Kotako's own model, and are not prints |
 | `post-1600x900.png` | A picture to post with, 16 by 9, with the name |
 | `og-1200x630.png` | The share card. `public/og.png` is the same file |
-| `tweets/` | Twenty-eight pictures of Kotako's life on the reef, to post with. `tweets/README.md` says what each shows and has a post drafted for it |
+| `tweets/` | Pictures of Kotako's life on the reef, to post with. `tweets/README.md` says what each shows and has a post drafted for it |
 | `mix/` | Seven pictures that are real screenshots of the site set into prints, with the plain screenshots and the empty frames. `mix/README.md` says what each is |
 | `faces/` | Two other faces that were tried for the mark |
 

@@ -42,6 +42,22 @@ export const SWIMS_HIGHER: Readonly<Record<HolderKind, number>> = {
   whale_shark: 0.6,
 };
 
+/** How far back the camera rides behind each kind, in metres. */
+export const RIDES_BACK: Readonly<Record<HolderKind, number>> = {
+  manta: 5.6,
+  parrotfish: 4.6,
+  reef_fish: 3.8,
+  whale_shark: 7.2,
+};
+
+/** How far ahead of its middle each kind's eyes are, in metres. */
+export const NOSES: Readonly<Record<HolderKind, number>> = {
+  manta: 1,
+  parrotfish: 0.8,
+  reef_fish: 0.55,
+  whale_shark: 1.7,
+};
+
 /** How fast each kind's tail or wings go beside a small fish's: big ones are slow. */
 export const STROKES: Readonly<Record<HolderKind, number>> = {
   manta: 0.3,

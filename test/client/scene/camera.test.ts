@@ -4,7 +4,6 @@ import {
   CALF_BACK,
   FURTHEST,
   NEAREST,
-  RIDING,
   USUAL,
   createRig,
   fieldFor,
@@ -13,7 +12,12 @@ import {
   sideFacing,
   sideOver,
 } from "../../../src/client/scene/camera.ts";
-import type { Rig, Subject } from "../../../src/client/scene/camera.ts";
+import type {
+  Framing,
+  Ride,
+  Rig,
+  Subject,
+} from "../../../src/client/scene/camera.ts";
 import { turnBetween } from "../../../src/client/scene/maths.ts";
 import { PLACES } from "../../../src/world/map.ts";
 
@@ -409,40 +413,129 @@ describe("how wide the camera sees", () => {
   });
 });
 
-/** A fish facing so, for the camera to ride behind. */
-const fishFacing = (heading: number): Subject => ({
+const RIDE: Ride = { back: 4, nose: 0.5, steered: false, view: "behind" };
+
+/** A fish facing so, for the camera to ride with. */
+const fishFacing = (heading: number, ride: Partial<Ride> = {}): Subject => ({
   ...SUBJECT,
   heading,
-  riding: true,
+  riding: { ...RIDE, ...ride },
   side: sideBehind(heading),
 });
 
+/** Runs a camera for so many tenths of a second, and gives where it got to. */
+const run = (rig: Rig, subject: Subject, tenths: number): Framing => {
+  let framing = rig.frame(subject, 0, FLAT);
+
+  for (let step = 0; step < tenths; step += 1) {
+    framing = rig.frame(subject, 0.1, FLAT);
+  }
+
+  return framing;
+};
+
+/** How far round the camera has come, in degrees, a little after the fish turned. */
+const turned = (kept: boolean): number => {
+  const rig = createRig();
+  run(rig, fishFacing(0), 10);
+
+  return run(rig, { ...fishFacing(90 * DEGREES), kept }, 6).looks / DEGREES;
+};
+
+/** How much of a swing is left after three seconds. */
+const left = (steered: boolean): number => {
+  const rig = createRig();
+  run(rig, fishFacing(0, { steered }), 20);
+  rig.swing(1, 0);
+
+  return Math.abs(
+    turnBetween(run(rig, fishFacing(0, { steered }), 30).looks, 0)
+  );
+};
+
 describe("riding behind a visitor's fish", () => {
-  it("comes in close behind the fish, whatever it was pulled back to", () => {
+  it("comes in behind the fish and over it, whatever it was pulled back to", () => {
     const rig = createRig();
     rig.zoom(10);
-    let framing = rig.frame(fishFacing(0), 0, FLAT);
+    const framing = run(rig, fishFacing(0), 60);
 
-    for (let step = 0; step < 60; step += 1) {
-      framing = rig.frame(fishFacing(0), 0.1, FLAT);
-    }
-
-    expect(framing.distance).toBeCloseTo(RIDING, 1);
-    // Facing east, the fish has the camera to the west of it.
-    expect(framing.position[0]).toBeLessThan(framing.target[0]);
+    expect(framing.distance).toBeCloseTo(4, 1);
+    // Facing east, the fish has the camera to the west of it, looking east.
+    expect(framing.position[0]).toBeLessThan(SUBJECT.x - 3);
+    expect(framing.position[1]).toBeGreaterThan(SUBJECT.y + 0.5);
+    expect(turnBetween(framing.looks, 0)).toBeCloseTo(0, 2);
+    expect(framing.wider).toBeGreaterThan(5);
   });
 
-  it("comes round behind the fish quickly as it turns", () => {
+  it("stands as far back as the fish is big, and can be pulled in and out", () => {
     const rig = createRig();
-    rig.frame(fishFacing(0), 0, FLAT);
-    let framing = rig.frame(fishFacing(0), 0.1, FLAT);
+    const big = run(rig, fishFacing(0, { back: 8 }), 60).distance;
+    rig.zoom(100);
+    const out = run(rig, fishFacing(0), 60).distance;
+    rig.zoom(0.0001);
+    const close = run(rig, fishFacing(0), 60).distance;
+    // What it was pulled to with the fish is no matter once it is on Kotako.
+    const back = run(rig, SUBJECT, 80).distance;
 
-    for (let step = 0; step < 15; step += 1) {
-      framing = rig.frame(fishFacing(90 * DEGREES), 0.1, FLAT);
-    }
+    expect(big).toBeCloseTo(8, 1);
+    expect(out).toBeCloseTo(14, 1);
+    expect(close).toBeCloseTo(2.4, 1);
+    expect(back).toBeCloseTo(USUAL, 1);
+  });
 
-    // Turned to face south, the fish has the camera to the north of it.
-    expect(framing.position[2]).toBeLessThan(framing.target[2] - 2);
+  it("comes round behind the fish quickly as it turns, and more gently for who would have less moving", () => {
+    expect(turned(false)).toBeGreaterThan(60);
+    expect(turned(true)).toBeLessThan(turned(false));
+  });
+
+  it("lets a fish that is steered back at it come, and does not chase round", () => {
+    const rig = createRig();
+    run(rig, fishFacing(0), 20);
+    const framing = run(rig, fishFacing(Math.PI, { steered: true }), 20);
+
+    expect(Math.abs(turnBetween(framing.looks, 0)) / DEGREES).toBeLessThan(5);
+  });
+
+  it("lets go of a swing sooner while the fish is steered", () => {
+    expect(left(false)).toBeCloseTo(1, 1);
+    expect(left(true)).toBeLessThan(0.1);
+  });
+
+  it("keeps out of the ground", () => {
+    expect(run(createRig(), fishFacing(0), 10).position[1]).toBeGreaterThan(1);
+    const hill = createRig().frame(fishFacing(0), 0, HILL);
+
+    expect(hill.position[1]).toBeCloseTo(9.4);
+  });
+});
+
+describe("seeing through a fish's eyes", () => {
+  it("looks from its nose the way it faces, with a wide lens", () => {
+    const framing = run(createRig(), fishFacing(0, { view: "eyes" }), 20);
+
+    expect(framing.position[0]).toBeCloseTo(SUBJECT.x + 0.5);
+    expect(framing.position[2]).toBeCloseTo(SUBJECT.z);
+    expect(framing.target[0]).toBeGreaterThan(framing.position[0] + 5);
+    expect(framing.target[1]).toBeCloseTo(framing.position[1]);
+    expect(framing.wider).toBeGreaterThan(20);
+  });
+
+  it("looks about as it is dragged, and not through the sand", () => {
+    const rig = createRig();
+    rig.swing(90 * DEGREES, -10);
+    const framing = rig.frame(fishFacing(0, { view: "eyes" }), 0, HILL);
+
+    expect(framing.looks).toBeCloseTo(90 * DEGREES);
+    expect(framing.target[1]).toBeGreaterThan(framing.position[1]);
+    expect(framing.position[1]).toBeCloseTo(9.35);
+  });
+
+  it("comes out behind the fish again", () => {
+    const rig = createRig();
+    run(rig, fishFacing(90 * DEGREES, { view: "eyes" }), 5);
+    const framing = rig.frame(fishFacing(90 * DEGREES), 0.016, FLAT);
+
+    expect(turnBetween(framing.looks, 90 * DEGREES)).toBeCloseTo(0, 1);
   });
 });
 

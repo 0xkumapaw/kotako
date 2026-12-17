@@ -30,6 +30,7 @@ import { createAdrift } from "./adrift.ts";
 import { createAnimals } from "./animals.ts";
 import {
   CALF_BACK,
+  WIDEST,
   createRig,
   fieldFor,
   sideAt,
@@ -267,6 +268,9 @@ const SUN_DISTANCE = 300;
 /** How quickly Kotako turns to face a new way. */
 const TURN_RATE = 5;
 
+/** How much the lens has to be out by, in degrees, to be set afresh. */
+const LENS_MOVES = 0.05;
+
 /** How far ahead and behind the ground is felt for its slope, in metres. */
 const SLOPE_REACH = 0.4;
 
@@ -461,8 +465,9 @@ export const createStage = (
   let last: Moment | null = null;
   let heading: number | null = null;
 
-  let looking: Pick<Framing, "distance" | "target"> = {
+  let looking: Pick<Framing, "distance" | "looks" | "target"> = {
     distance: 0,
+    looks: 0,
     target: [0, 0, 0],
   };
 
@@ -600,14 +605,21 @@ export const createStage = (
 
   /**
    * What the camera follows: Kotako, the whale's calf, or the viewer's own
-   * fish it rides behind.
+   * fish it rides with.
    */
   const subjectOf = (view: View, ridden: Ridden | null): Subject => {
-    if (view.visitors?.riding === true && ridden !== null) {
+    const riding = view.visitors?.riding ?? null;
+
+    if (riding !== null && ridden !== null) {
       return {
         heading: ridden.heading,
         kept: view.calm,
-        riding: true,
+        riding: {
+          back: ridden.back,
+          nose: ridden.nose,
+          steered: view.visitors?.helm?.steering() === true,
+          view: riding,
+        },
         side: sideBehind(ridden.heading),
         x: ridden.x,
         y: ridden.y,
@@ -687,6 +699,14 @@ export const createStage = (
       ground.heightAt,
       view.tide * TIDE_REACH
     );
+
+    const field = fieldFor(camera.aspect);
+    const lens = Math.max(field, Math.min(WIDEST, field + framing.wider));
+
+    if (Math.abs(camera.fov - lens) > LENS_MOVES) {
+      camera.fov = lens;
+      camera.updateProjectionMatrix();
+    }
 
     camera.position.set(...framing.position);
     camera.lookAt(...framing.target);
@@ -769,7 +789,10 @@ export const createStage = (
       placeKotako(view, seconds, elapsed);
 
       const ridden = view.visitors
-        ? visitors.update(view.visitors, seconds, looking.distance)
+        ? visitors.update(view.visitors, seconds, looking.distance, {
+            elapsed,
+            looks: looking.looks,
+          })
         : null;
 
       visitors.group.visible = view.visitors !== undefined;

@@ -27,6 +27,8 @@ const BINDINGS = {
   COIN_MINT: "",
   MAIL_DOMAIN: "kotako.example",
   MAIL_OFFICE: "https://mail.example",
+  // And no pearls to hunt for, but on the reef that has a coin, below.
+  PEARL_SOL: "",
   // And no wallet to send a shell from, whatever a local .dev.vars has set:
   // a test that sends one gives its world a wallet only the tests have.
   SHELL_WALLET_SECRET_KEY: "",
@@ -88,6 +90,10 @@ const KEYED = {
   // at an address that is nowhere.
   COIN_MINT: "82sxdXNCc8dN7xeUNLxbbeNMnAg2NRi57oVxPEjspump",
   COIN_TREASURY: "Amd35u2od7rTkDELabxAZY6uiXHV2BmffPG2WVyhtako",
+  // Pearls are hidden on this reef once a test gives it a wallet to send
+  // them from.
+  PEARL_SOL: "0.02",
+  PEARLS_A_DAY: "5",
   SOLANA_RPC_URL: "https://solana.test/",
   // This lot has no app at X, whatever a local .dev.vars has set: it is the
   // Kotako most people run, which knows nothing of X.

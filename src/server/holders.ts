@@ -169,6 +169,16 @@ export const colouredBy = async (
   address: string
 ): Promise<string> => await markOf(secret, `looks:${address}`, 0);
 
+/** How many of an address's letters are said at either end of it. */
+const SAID_OF_ADDRESS = 4;
+
+/**
+ * What the holder of an empty wallet is told. It says which account was
+ * looked in, as a wallet may have several and sign with one that is empty.
+ */
+export const tellEmpty = (address: string): string =>
+  `There is none of Kotako's coin in ${address.slice(0, SAID_OF_ADDRESS)}…${address.slice(-SAID_OF_ADDRESS)}. Pick the account that holds it in your wallet, and try again.`;
+
 /** What is kept of a wallet that has been shown to be a visitor's. */
 export interface Held {
   coins: number;

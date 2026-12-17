@@ -184,7 +184,8 @@ describe("what is built on the island", () => {
     expect(rooted % 3).toBe(0);
     expect(rooted).toBeGreaterThan(0);
     expect(rooted).toBeLessThan(corners);
-  });
+    // It builds the whole reef, which is slow while its lines are counted.
+  }, 20_000);
 });
 
 describe("the anemone field", () => {

@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { FishPad, FishSwitch } from "../../../src/client/hud/fish-keys.tsx";
 import type { You } from "../../../src/client/live/fish-messages.ts";
 import type { Holding } from "../../../src/client/live/use-holder.ts";
+import type { RideView } from "../../../src/client/scene/camera.ts";
 import type { FishAsk } from "../../../src/world/fish.ts";
 import { draw, press, settle, withPage } from "../page.ts";
 import { named, wordsOf } from "./on-the-page.ts";
@@ -68,7 +69,8 @@ describe("what a fish can do", () => {
         ask={ask}
         holding={null}
         onRide={NOTHING}
-        riding={false}
+        pearl={null}
+        riding={null}
         you={NOBODY}
       />
     );
@@ -84,7 +86,8 @@ describe("what a fish can do", () => {
         ask={ask}
         holding={null}
         onRide={NOTHING}
-        riding={false}
+        pearl={null}
+        riding={null}
         you={A_FISH}
       />
     );
@@ -93,15 +96,14 @@ describe("what a fish can do", () => {
       button.getAttribute("aria-label")
     );
 
-    for (const button of within.querySelectorAll(
-      "button:not([aria-pressed])"
-    )) {
+    for (const button of within.querySelectorAll("button:not([data-camera])")) {
       // oxlint-disable-next-line no-await-in-loop -- each press is its own.
       await press(button);
     }
 
-    expect(wordsOf(within, "section > p")).toStrictEqual([
-      "Tap the sea floor to swim there, or tap Kotako to follow it.",
+    expect(wordsOf(within, "section > p > span")).toStrictEqual([
+      "Swim with W A S D or the arrows. Drag to look round.",
+      "Swim with the stick. Drag the reef to look round.",
     ]);
     expect(names).toStrictEqual([
       "Follow Kotako",
@@ -109,7 +111,7 @@ describe("what a fish can do", () => {
       "Do a loop",
       "Nudge Kotako",
       "Leave a bit of sea glass (2 left today)",
-      "Ride behind your fish",
+      "Swim behind your fish",
     ]);
     expect(asked.map((one) => one.do)).toStrictEqual([
       "follow",
@@ -128,7 +130,8 @@ describe("what a fish can do", () => {
         ask={ask}
         holding={null}
         onRide={NOTHING}
-        riding={false}
+        pearl={null}
+        riding={null}
         you={{ ...A_FISH, glass: 0 }}
       />
     );
@@ -148,7 +151,8 @@ describe("what a fish can do", () => {
         ask={ask}
         holding={null}
         onRide={NOTHING}
-        riding={false}
+        pearl={null}
+        riding={null}
         you={{ ...A_FISH, why: "Swim up to Kotako first." }}
       />
     );
@@ -157,9 +161,7 @@ describe("what a fish can do", () => {
     await settle(3600);
 
     expect(said).toStrictEqual(["Swim up to Kotako first."]);
-    expect(wordsOf(within, "section > p")).toStrictEqual([
-      "Tap the sea floor to swim there, or tap Kotako to follow it.",
-    ]);
+    expect(wordsOf(within, "section > p > span")).toHaveLength(2);
   });
 
   it("brings out what there is for a holder, and puts it away", async () => {
@@ -179,7 +181,8 @@ describe("what a fish can do", () => {
         ask={ask}
         holding={holding}
         onRide={NOTHING}
-        riding={false}
+        pearl={null}
+        riding={null}
         you={A_FISH}
       />
     );
@@ -194,38 +197,43 @@ describe("what a fish can do", () => {
     expect(within.querySelector("output")).toBeNull();
   });
 
-  it("has the camera ride behind the fish, and go back to Kotako", async () => {
+  it("takes the camera from behind the fish to its eyes, and back to Kotako", async () => {
     const { ask } = asking();
-    let rides = 0;
+    const views: (RideView | null)[] = [];
 
-    const onRide = (): void => {
-      rides += 1;
+    const onRide = (view: RideView | null): void => {
+      views.push(view);
     };
 
-    const off = await draw(
-      <FishPad
-        ask={ask}
-        holding={null}
-        onRide={onRide}
-        riding={false}
-        you={A_FISH}
-      />
-    );
+    const names: (string | null)[] = [];
 
-    const offKey = named(off, "Ride behind your fish");
-    const wasPressed = offKey.getAttribute("aria-pressed");
-    await press(offKey);
+    for (const riding of [null, "behind", "eyes"] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- each is drawn and pressed in turn.
+      const within = await draw(
+        <FishPad
+          ask={ask}
+          holding={null}
+          onRide={onRide}
+          pearl={null}
+          riding={riding}
+          you={A_FISH}
+        />
+      );
 
-    const on = await draw(
-      <FishPad ask={ask} holding={null} onRide={onRide} riding you={A_FISH} />
-    );
+      const key = within.querySelector("[data-camera]");
+      names.push(key?.getAttribute("aria-label") ?? null);
 
-    const onKey = named(on, "Back to watching Kotako");
+      if (key) {
+        // oxlint-disable-next-line no-await-in-loop -- as above.
+        await press(key);
+      }
+    }
 
-    expect([wasPressed, onKey.getAttribute("aria-pressed")]).toStrictEqual([
-      "false",
-      "true",
+    expect(names).toStrictEqual([
+      "Swim behind your fish",
+      "See through your fish’s eyes",
+      "Back to watching Kotako",
     ]);
-    expect(rides).toBe(1);
+    expect(views).toStrictEqual(["behind", "eyes", null]);
   });
 });

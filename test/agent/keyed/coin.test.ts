@@ -135,6 +135,7 @@ describe("Kotako's coin", () => {
     expect(shown).toStrictEqual({
       holders: [],
       mint: "82sxdXNCc8dN7xeUNLxbbeNMnAg2NRi57oVxPEjspump",
+      pearls: null,
       shell: null,
       treasury: null,
       treasuryAddress: "Amd35u2od7rTkDELabxAZY6uiXHV2BmffPG2WVyhtako",

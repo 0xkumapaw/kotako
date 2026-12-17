@@ -8,7 +8,7 @@ import type { ClockMessage, ViewerState } from "../../world/viewer.ts";
 import type { ClockSync } from "./clock-sync.ts";
 import { worldNow } from "./clock-sync.ts";
 import { readHeard } from "./fish-messages.ts";
-import type { Heard, You } from "./fish-messages.ts";
+import type { Heard, PearlWord, You } from "./fish-messages.ts";
 import { useHolder } from "./use-holder.ts";
 import type { HolderEar, Holding } from "./use-holder.ts";
 
@@ -31,6 +31,8 @@ export interface Live {
   ask: (ask: FishAsk) => void;
   /** Swimming as the fish a wallet's coins make of them. */
   holding: Holding;
+  /** How their hunt for a pearl is going, while they are a holder's fish. */
+  pearl: PearlWord | null;
 }
 
 const isClockMessage = (value: unknown): value is ClockMessage =>
@@ -59,6 +61,7 @@ interface Ear {
   wanted: { current: boolean };
   setFish: (fish: readonly VisitorFish[]) => void;
   setYou: (you: You) => void;
+  setPearl: (word: PearlWord) => void;
   /** Asks for this viewer's fish again. */
   rejoin: () => void;
   holder: HolderEar;
@@ -73,6 +76,10 @@ interface Ear {
 const hearFish = (heard: Heard, ear: Ear): void => {
   if (heard?.type === "wallet") {
     ear.holder.hear(heard.word);
+  }
+
+  if (heard?.type === "pearl") {
+    ear.setPearl(heard.word);
   }
 
   if (heard?.type === "fish") {
@@ -108,6 +115,7 @@ export const useKotako = (): Live => {
   const clockScale = useRef(1);
   const [fish, setFish] = useState<readonly VisitorFish[]>([]);
   const [you, setYou] = useState<You>(NOBODY);
+  const [pearl, setPearl] = useState<PearlWord | null>(null);
   // Whether this visitor wants to be a fish, which outlasts the connection:
   // a page that loses touch with the reef is a fish again when it is back.
   const wanted = useRef(false);
@@ -128,6 +136,7 @@ export const useKotako = (): Live => {
       mine.current = null;
       setYou(NOBODY);
       setFish([]);
+      setPearl(null);
       ear.lost();
     },
     onMessage: (message) => {
@@ -147,6 +156,7 @@ export const useKotako = (): Live => {
           send(JSON.stringify({ do: "join", type: ASK_MESSAGE }));
         },
         setFish,
+        setPearl,
         setYou,
         wanted,
       });
@@ -180,9 +190,9 @@ export const useKotako = (): Live => {
         wanted.current = false;
       }
 
-      agent.send(JSON.stringify({ ...asked, type: ASK_MESSAGE }));
+      send(JSON.stringify({ ...asked, type: ASK_MESSAGE }));
     },
-    [agent]
+    [send]
   );
 
   return {
@@ -191,6 +201,8 @@ export const useKotako = (): Live => {
     fish,
     getNow,
     holding,
+    // A hunt is a holder's fish's, and is over with it.
+    pearl: you.id === null || holding.holder === null ? null : pearl,
     state: synced ? (agent.state ?? null) : null,
     you,
   };

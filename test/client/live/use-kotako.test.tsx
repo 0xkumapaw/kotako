@@ -264,6 +264,24 @@ describe("being a fish", () => {
     expect(latest().holding.holder).toBeNull();
   });
 
+  it("hears how a hunt is going, while there is a holder's fish to be on it", async () => {
+    await draw(<Watcher />);
+    const holder = { age: 1, coins: 2000, days: 9, kind: "reef_fish" };
+    const word = { at: null, found: null, going: null, heat: "warm" };
+    await sendMessage(
+      JSON.stringify({ ...word, standing: "hunting", type: "kotako:pearl" })
+    );
+    const before = latest().pearl;
+    await youSent({ glass: 3, id: "mine", why: null });
+    await sendMessage(JSON.stringify({ holder, type: "kotako:wallet" }));
+    const during = latest().pearl;
+    await closeLine();
+
+    expect(before).toBeNull();
+    expect(during?.heat).toBe("warm");
+    expect(latest().pearl).toBeNull();
+  });
+
   it("is a fish again when touch with the reef comes back", async () => {
     await draw(<Watcher />);
     latest().ask({ do: "join" });

@@ -252,17 +252,19 @@ export interface GalleryPage {
   total: number;
 }
 
-/** One shell the reef sent for a kept gift, as anyone may see it. */
+/** One shell the reef sent, for a kept gift or a found pearl, as anyone may see it. */
 export interface SentShell {
   /** The name it goes by on Solana, which is the way to look it up. */
   signature: string;
   /** How much it was, in SOL. */
   sol: number;
   /**
-   * The day its gift was kept, in real time: the midnight, UTC, that the
-   * day began at. The hour is left out.
+   * The day its gift was kept or its pearl was found, in real time: the
+   * midnight, UTC, that the day began at. The hour is left out.
    */
   day: number;
+  /** Whether it was for a pearl a holder found, and not for a kept gift. */
+  pearl: boolean;
 }
 
 /** The reef's own record of the shells it has sent. */

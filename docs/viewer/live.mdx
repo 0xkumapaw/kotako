@@ -30,7 +30,9 @@ Nothing a viewer sends can change the world. The one thing the server listens fo
 
 ## The fish
 
-The fish come apart from the state, in a message of their own, `{ "type": "kotako:fish", "fish": [ … ] }`, which is sent whenever one comes, goes or does anything. Each fish is sent as a swim is: where it set off from, where it is going and when it set off, or that it keeps by Kotako, so the viewer works out where it is now as it does for Kotako. One that is [a holder's](/docs/viewer/fish#a-holders-fish) has a `holder` as well, with its `kind` and its `age`, and nothing of the wallet. A viewer is told which fish is its own, if any, in `{ "type": "kotako:you", … }`, and how its asking about a wallet stands in `{ "type": "kotako:wallet", … }`.
+The fish come apart from the state, in a message of their own, `{ "type": "kotako:fish", "fish": [ … ] }`, which is sent whenever one comes, goes or does anything. Each fish is sent as a swim is: where it set off from, where it is going and when it set off, or that it keeps by Kotako, so the viewer works out where it is now as it does for Kotako. One that is [a holder's](/docs/viewer/fish#a-holders-fish) has a `holder` as well, with its `kind` and its `age`, and nothing of the wallet. A viewer is told which fish is its own, if any, in `{ "type": "kotako:you", … }`, how its asking about a wallet stands in `{ "type": "kotako:wallet", … }`, and, for a holder, how [the pearl hunt](/docs/viewer/fish#the-pearl-hunt) is going in `{ "type": "kotako:pearl", … }`.
+
+A fish that is being steered turns many times a second, so those turns are gathered up and everyone is sent the fish about eight times a second at the most, however many are being steered.
 
 ## Working out the rest
 

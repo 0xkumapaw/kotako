@@ -538,6 +538,22 @@ const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX holders_asked_at ON holders (asked_at);
   `,
+  // The pearls hidden each day for holders to find, with who had each, and
+  // which of what is sent is for a pearl and not for a kept gift.
+  `
+  CREATE TABLE pearls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day INTEGER NOT NULL,
+    x REAL NOT NULL,
+    y REAL NOT NULL,
+    opens_at INTEGER NOT NULL,
+    wallet TEXT,
+    place TEXT,
+    found_at INTEGER
+  );
+  CREATE INDEX pearls_by_day ON pearls (day);
+  ALTER TABLE shells ADD COLUMN pearl INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /**

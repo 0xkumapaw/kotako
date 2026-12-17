@@ -1,6 +1,7 @@
 import type {
   CoinHolder,
   CoinOnReef,
+  CoinPearls,
   CoinShell,
   CoinTreasury,
 } from "../../world/viewer.ts";
@@ -283,6 +284,14 @@ export interface CoinLook {
   problems: string[];
 }
 
+/** What the reef gives away, by rules of its own. */
+export interface Giving {
+  shell: CoinShell | null;
+  pearls: CoinPearls | null;
+}
+
+const NOTHING_GIVEN: Giving = { pearls: null, shell: null };
+
 const reasonFor = (cause: unknown): string =>
   cause instanceof Error ? cause.message : String(cause);
 
@@ -290,15 +299,16 @@ const reasonFor = (cause: unknown): string =>
  * Reads the coin once. Each half is read apart from the other, and one that
  * cannot be read is kept as it last was: a coin that is not launched yet
  * has no holders to give, and a busy server may refuse one question and
- * answer the other. What the reef sends back for a kept gift is not read
- * from Solana: it is the reef's own rule, handed in to be shown with the rest.
+ * answer the other. What the reef gives for a kept gift and for a pearl is
+ * not read from Solana: it is the reef's own rule, handed in to be shown
+ * with the rest.
  */
 export const lookAtCoin = async (
   settings: CoinSettings,
   rpc: Rpc,
   last: CoinOnReef | null,
   at: number,
-  shell: CoinShell | null = null
+  giving: Giving = NOTHING_GIVEN
 ): Promise<CoinLook> => {
   const [holders, treasury] = await Promise.allSettled([
     readHolders(rpc, settings.mint),
@@ -327,7 +337,8 @@ export const lookAtCoin = async (
     coin: {
       holders: now ?? [],
       mint: settings.mint,
-      shell,
+      pearls: giving.pearls,
+      shell: giving.shell,
       treasury:
         treasury.status === "fulfilled"
           ? treasury.value

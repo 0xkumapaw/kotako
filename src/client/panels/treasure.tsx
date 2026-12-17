@@ -6,7 +6,12 @@ import {
 } from "../../world/holder.ts";
 import type { HolderKind } from "../../world/holder.ts";
 import type { SentShell, ShellsPage } from "../../world/pages.ts";
-import type { CoinOnReef } from "../../world/viewer.ts";
+import {
+  PEARL_DAYS,
+  PEARL_HOLDS_LEAST,
+  PEARL_REST_DAYS,
+} from "../../world/pearl.ts";
+import type { CoinOnReef, CoinPearls } from "../../world/viewer.ts";
 import { describeSol, shellAddress } from "../gifts/words.ts";
 import { usePage } from "../live/use-page.ts";
 import { Note } from "../shell.tsx";
@@ -143,6 +148,30 @@ const Swimming = () => (
   </section>
 );
 
+interface HuntProps {
+  pearls: CoinPearls;
+}
+
+/** The pearl hunt: who may look, how, and what a pearl is. */
+const Hunt = ({ pearls: { aDay, sol } }: HuntProps) => (
+  <section aria-labelledby="hunt" className="flex flex-col gap-1.5">
+    <Heading id="hunt">The pearl hunt</Heading>
+    <p className={`${SMALL} text-ink/85`}>
+      {aDay === 1 ? "A pearl is" : `${aDay} pearls are`} hidden about the reef
+      each day, one at a time. Swim as your wallet&rsquo;s fish and you are told
+      whether you are getting warmer. The first fish to swim onto a pearl has
+      it, and {describeSol(sol)} is sent to its wallet.
+    </p>
+    <p className={`${SMALL} text-ink/85`}>
+      Any wallet that holds {WHOLE.format(PEARL_HOLDS_LEAST)} or more, and has
+      held the coin for {PEARL_DAYS} days since the reef first saw it, may look.
+      Every pearl is the same, however much you hold. A wallet can have one in{" "}
+      {PEARL_REST_DAYS} days, and a network one a day. The hunt rests while the
+      wallet pearls are sent from has too little in it.
+    </p>
+  </section>
+);
+
 /** How often the page asks what shells have been sent, in real milliseconds. */
 const LEDGER_MS = 60_000;
 
@@ -175,6 +204,7 @@ interface SentProps {
 /** One shell that was sent: its day, the way to look it up, and how much. */
 const Sent = ({ shell }: SentProps) => {
   const name = `${shell.signature.slice(0, NAME_SHOWN)}…`;
+  const what = shell.pearl ? "pearl" : "shell";
 
   return (
     <li className="border-ink/10 grid grid-cols-[auto_1fr_auto] items-baseline gap-3 border-b py-0.5 last:border-b-0">
@@ -185,7 +215,7 @@ const Sent = ({ shell }: SentProps) => {
         {dayOf(shell.day)}
       </time>
       <a
-        aria-label={`The shell ${name} on Solscan, in a new tab`}
+        aria-label={`The ${what} ${name} on Solscan, in a new tab`}
         className="text-coral font-mono text-[0.8125rem]/6 font-bold underline decoration-2 underline-offset-2"
         href={shellAddress(shell.signature)}
         rel="noopener noreferrer"
@@ -193,7 +223,12 @@ const Sent = ({ shell }: SentProps) => {
       >
         {name}
       </a>
-      <span className="font-bold tabular-nums">{describeSol(shell.sol)}</span>
+      <span className="font-bold tabular-nums">
+        {shell.pearl ? (
+          <span className="text-ink/70 font-normal">a pearl, </span>
+        ) : null}
+        {describeSol(shell.sol)}
+      </span>
     </li>
   );
 };
@@ -217,7 +252,8 @@ const SentList = ({ page }: SentListProps) =>
   );
 
 /**
- * The reef's own record of the shells it has sent, newest first: each by
+ * The reef's own record of the shells it has sent, for kept gifts and for
+ * pearls, newest first: each by
  * its day and by the name it goes by on Solana, which is the way to see it
  * there. It is what anyone could find from the wallet above, set down in
  * one place. It names no gift and no visitor.
@@ -250,8 +286,8 @@ export type TreasureProps = Pick<PageProps, "coin">;
 
 /**
  * The page on Kotako's coin: its address, what the treasury holds, who
- * holds the most of it, what a holder may swim as and, on a reef that sends
- * shells, each shell it has sent. All of it is what anyone may read on Solana, and the page only
+ * holds the most of it, what a holder may swim as, the pearl hunt and, on a
+ * reef that sends shells, each shell it has sent. All of it is what anyone may read on Solana, and the page only
  * shows it: nothing on it buys, sells or sends anything.
  */
 export const Treasure = ({ coin }: TreasureProps) => {
@@ -291,6 +327,7 @@ export const Treasure = ({ coin }: TreasureProps) => {
       )}
       <Holders coin={coin} />
       <Swimming />
+      {coin.pearls ? <Hunt pearls={coin.pearls} /> : null}
       {coin.shell === null ? null : (
         <section aria-labelledby="shell" className="flex flex-col gap-1.5">
           <Heading id="shell">A shell for a kept gift</Heading>

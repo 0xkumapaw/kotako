@@ -11,7 +11,6 @@ import {
   OctahedronGeometry,
   Quaternion,
   SRGBColorSpace,
-  TorusGeometry,
   Vector3,
 } from "three";
 import type { Material } from "three";
@@ -24,19 +23,29 @@ import {
 } from "../../world/fish.ts";
 import type { VisitorFish } from "../../world/fish.ts";
 import type { Point } from "../../world/map.ts";
+import type { RideView } from "./camera.ts";
 import { createShoal, place } from "./fish.ts";
 import type { Look, Party, Shoal } from "./fish.ts";
 import { heightAt } from "./ground.ts";
+import type { Helm } from "./helm.ts";
 import {
+  NOSES,
   REACHES,
+  RIDES_BACK,
   STROKES,
   SWIMS_HIGHER,
   grownBy,
   holderParty,
 } from "./holder-fish.ts";
 import { toGround } from "./island.ts";
-import { TAU, clamp, mix } from "./maths.ts";
-import { HOLDER_GOLD, SEA_GLASS, TERRACOTTA } from "./palette.ts";
+import { TAU, approach, clamp, mix, turnBetween } from "./maths.ts";
+import {
+  HOLDER_GOLD,
+  PEARL,
+  PEARL_SHELL,
+  SEA_GLASS,
+  TERRACOTTA,
+} from "./palette.ts";
 import type { Rgb } from "./palette.ts";
 
 /**
@@ -49,6 +58,8 @@ import type { Rgb } from "./palette.ts";
  *
  * One whose visitor holds the reef's coin is the fish that makes of it, with
  * a few specks of gold going round it, and more of them as it gets older.
+ * The pearl such a one has come near enough to see is drawn here too, for
+ * its own visitor and nobody else.
  */
 
 /** No colour at all, which no turn of the wheel comes to. */
@@ -218,8 +229,14 @@ const MARK_BOB = 0.1;
 const MARK_FROM = 8;
 const MARK_GROWN_MOST = 8;
 
-/** How often the ring round the viewer's own fish swells, a second. */
-const RING_RATE = 2.4;
+/** How quickly a fish is seen to come round to the way it is going. */
+const COMES_ROUND = 11;
+
+/** How far over the sand a pearl is, how big, and how many specks go round it. */
+const PEARL_HIGH = 0.34;
+const PEARL_SIZE = 0.17;
+const PEARL_SPECKS = 5;
+const PEARL_SPECKS_OUT = 0.42;
 
 /** How long before a fish's place is worked out is its heading looked at, in ms. */
 const LOOK_BACK_MS = 120;
@@ -227,8 +244,12 @@ const LOOK_BACK_MS = 120;
 /** What a frame needs to know of the visitors' fish. */
 export interface VisitorView {
   fish: readonly VisitorFish[];
-  /** Whether the camera rides behind the viewer's own fish, if it has one. */
-  riding?: boolean;
+  /** How the camera rides with the viewer's own fish, if it does. */
+  riding?: RideView | null;
+  /** What steers the viewer's own fish, if it can be steered. */
+  helm?: Helm;
+  /** The pearl the viewer's own fish is near enough to see, if any. */
+  pearl?: Point | null;
   /** Which of them is this viewer's, if any. */
   yours: string | null;
   /** The world time now. */
@@ -334,14 +355,34 @@ export const placeVisitor = (
   };
 };
 
-/** Where the viewer's own fish is in the scene, for the camera to ride behind. */
+/** Where the viewer's own fish is in the scene, for the camera to ride with. */
 export interface Ridden {
   x: number;
   y: number;
   z: number;
   /** The way it faces, as an angle on the map. */
   heading: number;
+  /** How far back the camera rides behind it, and how far ahead its eyes are. */
+  back: number;
+  nose: number;
 }
+
+/** What steering goes by: the way the camera looks, and how long the frame was. */
+export interface Frame {
+  looks: number;
+  elapsed: number;
+}
+
+/** A frame that took no time, which turns nothing. */
+const NO_FRAME: Frame = { elapsed: 0, looks: 0 };
+
+/** How far back the camera rides behind a fish, and how far ahead its eyes are. */
+const seatOn = ({ holder }: VisitorFish): Pick<Ridden, "back" | "nose"> => {
+  const kind = holder?.kind ?? "reef_fish";
+  const grown = grownBy(holder?.age ?? 0);
+
+  return { back: RIDES_BACK[kind] * grown, nose: NOSES[kind] * grown };
+};
 
 export interface Visitors {
   group: Group;
@@ -349,7 +390,12 @@ export interface Visitors {
    * Draws the fish as they are, with the camera so far off, in metres, and
    * gives where the viewer's own fish is, if there is one.
    */
-  update: (view: VisitorView, seconds: number, far: number) => Ridden | null;
+  update: (
+    view: VisitorView,
+    seconds: number,
+    far: number,
+    frame?: Frame
+  ) => Ridden | null;
   dispose: () => void;
 }
 
@@ -361,11 +407,12 @@ const bubble = new IcosahedronGeometry(0.06, 0);
 const shard = new OctahedronGeometry(0.11, 0);
 const speck = new OctahedronGeometry(0.045, 0);
 const pointer = new ConeGeometry(0.2, 0.42, 4);
-const ring = new TorusGeometry(0.6, 0.04, 3, 20);
+const orb = new IcosahedronGeometry(PEARL_SIZE, 1);
+const valve = new ConeGeometry(0.36, 0.16, 7);
 
 pointer.rotateX(Math.PI);
 
-ring.rotateX(Math.PI / 2);
+valve.rotateX(Math.PI);
 
 const matrix = new Matrix4();
 const turn = new Quaternion();
@@ -467,6 +514,60 @@ const gild = (
   return count;
 };
 
+/** A pearl in its shell on the sand, with specks of gold going round it. */
+interface PearlDrawn {
+  group: Group;
+  update: (at: Point | null, seconds: number) => void;
+  dispose: () => void;
+}
+
+const createPearl = (): PearlDrawn => {
+  const group = new Group();
+  // Neither the pearl nor its specks are lit, so that they show by night.
+  const lustre = new MeshBasicMaterial({ color: new Color(...PEARL) });
+  const gold = new MeshBasicMaterial({ color: new Color(...HOLDER_GOLD) });
+  const pink = new MeshLambertMaterial({ color: new Color(...PEARL_SHELL) });
+  const pearl = new Mesh(orb, lustre);
+  const shell = new Mesh(valve, pink);
+
+  const specks = Array.from(
+    { length: PEARL_SPECKS },
+    () => new Mesh(speck, gold)
+  );
+
+  shell.position.y = 0.1;
+  group.add(pearl, shell, ...specks);
+
+  return {
+    dispose: () => {
+      lustre.dispose();
+      gold.dispose();
+      pink.dispose();
+    },
+    group,
+    update: (at, seconds) => {
+      group.visible = at !== null;
+
+      if (at === null) {
+        return;
+      }
+
+      const spotOn = toGround(at);
+      group.position.set(spotOn.x, heightAt(at), spotOn.z);
+      pearl.position.y = PEARL_HIGH + 0.05 * Math.sin(seconds * 2);
+
+      for (const [index, one] of specks.entries()) {
+        const angle = (index / PEARL_SPECKS) * TAU + seconds * 1.4;
+        one.position.set(
+          Math.cos(angle) * PEARL_SPECKS_OUT,
+          PEARL_HIGH + 0.22 * Math.sin(seconds * 2.4 + index * 2),
+          Math.sin(angle) * PEARL_SPECKS_OUT
+        );
+      }
+    },
+  };
+};
+
 /** Builds the visitors' fish, with what they do and the viewer's own mark. */
 export const createVisitors = (material: Material): Visitors => {
   const group = new Group();
@@ -510,14 +611,13 @@ export const createVisitors = (material: Material): Visitors => {
   );
 
   const glass = new InstancedMesh(shard, glassMaterial, BLOWING_MOST);
+  const pearl = createPearl();
   const mark = new Mesh(pointer, markMaterial);
-  const halo = new Mesh(ring, markMaterial);
   mark.renderOrder = 10;
-  halo.renderOrder = 10;
   bubbles.frustumCulled = false;
   glass.frustumCulled = false;
   specks.frustumCulled = false;
-  group.add(bubbles, glass, specks, mark, halo);
+  group.add(bubbles, glass, specks, mark, pearl.group);
 
   let shoal: Shoal | null = null;
   let drawnFor = "";
@@ -552,7 +652,7 @@ export const createVisitors = (material: Material): Visitors => {
     }
   };
 
-  /** Puts the viewer's own mark over its fish, and the ring round it. */
+  /** Puts the viewer's own mark over its fish. */
   const markOut = (
     at: { x: number; y: number; z: number },
     seconds: number,
@@ -567,37 +667,104 @@ export const createVisitors = (material: Material): Visitors => {
       at.z
     );
     mark.rotation.y = seconds;
-    halo.visible = true;
-    halo.position.set(at.x, at.y, at.z);
-    halo.scale.setScalar(1 + 0.15 * Math.sin(seconds * RING_RATE * TAU));
+  };
+
+  /** The viewer's own fish as the helm has it, and any other as it was said to be. */
+  const steered = (
+    said: VisitorFish,
+    view: VisitorView,
+    seconds: number,
+    { elapsed, looks }: Frame
+  ): VisitorFish =>
+    said.id === view.yours && view.helm
+      ? view.helm.frame({
+          elapsed,
+          fish: said,
+          heading: headings.get(said.id) ?? 0,
+          kotako: view.kotako,
+          looks,
+          now: view.now,
+          seconds,
+          within: view.riding === "eyes",
+        })
+      : said;
+
+  /** Where a fish is to be drawn, come round a little to the way it is going. */
+  const settle = (
+    fish: VisitorFish,
+    view: VisitorView,
+    seconds: number,
+    elapsed: number
+  ): Placed => {
+    const faced = headings.get(fish.id);
+    const placed = placeVisitor(fish, view, seconds, faced ?? 0);
+
+    const heading =
+      faced === undefined || elapsed <= 0
+        ? placed.heading
+        : faced +
+          turnBetween(faced, placed.heading) * approach(COMES_ROUND, elapsed);
+
+    headings.set(fish.id, heading);
+
+    return { ...placed, heading };
+  };
+
+  // How many of the fish have been given bubbles, glass and specks so far
+  // in this frame.
+  const given = { blown: 0, dropped: 0, gilded: 0 };
+
+  /** Draws what goes on about a fish: its gold, its bubbles and its sea glass. */
+  const goOn = (
+    fish: VisitorFish,
+    from: { x: number; y: number; z: number },
+    view: VisitorView,
+    seconds: number
+  ): void => {
+    // From its own eyes, the viewer's fish has no gold in the way.
+    if (fish.id !== view.yours || view.riding !== "eyes") {
+      given.gilded += gild(specks, given.gilded, fish, from, seconds);
+    }
+
+    const share = gestureShare(fish, view.now) ?? -1;
+    const kind = share < 0 ? null : fish.gesture?.kind;
+
+    if (kind === "bubbles" && given.blown < BLOWING_MOST) {
+      blow(bubbles, given.blown, from, share, seconds);
+      given.blown += 1;
+    }
+
+    if (kind === "glass" && given.dropped < BLOWING_MOST) {
+      const to = besideKotako(`${fish.id}:glass`, view.kotako);
+      drop(glass, given.dropped, from, to, share, seconds);
+      given.dropped += 1;
+    }
   };
 
   const update = (
     view: VisitorView,
     seconds: number,
-    far: number
+    far: number,
+    frame: Frame = NO_FRAME
   ): Ridden | null => {
     if (keyOf(view.fish, view.yours) !== drawnFor) {
       rebuild(view.fish, view.yours);
     }
 
-    let blown = 0;
-    let dropped = 0;
-    let gilded = 0;
+    pearl.update(view.pearl ?? null, seconds);
+    // From its own eyes, the viewer's fish is not to be seen.
+    const within = view.riding === "eyes";
+
+    given.blown = 0;
+    given.dropped = 0;
+    given.gilded = 0;
     let ridden: Ridden | null = null;
     mark.visible = false;
-    halo.visible = false;
 
-    for (const [index, fish] of view.fish.entries()) {
-      const placed = placeVisitor(
-        fish,
-        view,
-        seconds,
-        headings.get(fish.id) ?? 0
-      );
-
-      headings.set(fish.id, placed.heading);
-      const own = fish.id === view.yours;
+    for (const [index, said] of view.fish.entries()) {
+      const own = said.id === view.yours;
+      const fish = steered(said, view, seconds, frame);
+      const placed = settle(fish, view, seconds, frame.elapsed);
       const drawn = shoal?.drawn[index];
 
       if (drawn && shoal) {
@@ -608,7 +775,7 @@ export const createVisitors = (material: Material): Visitors => {
             heading: placed.heading,
             lift: placed.lift,
             pitch: placed.pitch,
-            size: sizeOf(fish, own),
+            size: own && within ? 0 : sizeOf(fish, own),
             stroke: strokeOf(fish, placed.moving, seconds),
           },
           shoal.positions
@@ -616,37 +783,23 @@ export const createVisitors = (material: Material): Visitors => {
       }
 
       const ground = toGround(placed.at);
+      const from = { x: ground.x, y: placed.lift, z: ground.z };
 
       if (own) {
-        ridden = {
-          heading: placed.heading,
-          x: ground.x,
-          y: placed.lift,
-          z: ground.z,
-        };
-        markOut(ridden, seconds, far);
+        ridden = { ...from, ...seatOn(fish), heading: placed.heading };
       }
 
-      const share = gestureShare(fish, view.now) ?? -1;
-      const kind = share < 0 ? null : fish.gesture?.kind;
-      const from = { x: ground.x, y: placed.lift, z: ground.z };
-      gilded += gild(specks, gilded, fish, from, seconds);
-
-      if (kind === "bubbles" && blown < BLOWING_MOST) {
-        blow(bubbles, blown, from, share, seconds);
-        blown += 1;
+      // Ridden with, it is in the middle of the picture, and needs no finding.
+      if (own && !view.riding) {
+        markOut(from, seconds, far);
       }
 
-      if (kind === "glass" && dropped < BLOWING_MOST) {
-        const to = besideKotako(`${fish.id}:glass`, view.kotako);
-        drop(glass, dropped, from, to, share, seconds);
-        dropped += 1;
-      }
+      goOn(fish, from, view, seconds);
     }
 
-    hide(bubbles, blown * BUBBLES_EACH);
-    hide(glass, dropped);
-    hide(specks, gilded);
+    hide(bubbles, given.blown * BUBBLES_EACH);
+    hide(glass, given.dropped);
+    hide(specks, given.gilded);
     shoal?.moved();
 
     forgetGone(view.fish);
@@ -661,6 +814,7 @@ export const createVisitors = (material: Material): Visitors => {
       glassMaterial.dispose();
       goldMaterial.dispose();
       markMaterial.dispose();
+      pearl.dispose();
     },
     group,
     update,

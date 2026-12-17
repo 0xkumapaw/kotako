@@ -16,9 +16,11 @@ import {
   placeOf,
 } from "../../world/describe.ts";
 import { energyOf, moodOf } from "../../world/feelings.ts";
+import { isGesture } from "../../world/fish.ts";
 import type { FishAsk, VisitorFish } from "../../world/fish.ts";
 import { waitingIn } from "../../world/gifts.ts";
 import type { Room } from "../../world/home.ts";
+import type { Point } from "../../world/map.ts";
 import type { Needs } from "../../world/needs.ts";
 import type { Resident } from "../../world/pages.ts";
 import type { ViewerState } from "../../world/viewer.ts";
@@ -33,17 +35,19 @@ import { Panel } from "../hud/panel.tsx";
 import { SoundNotice } from "../hud/sound-notice.tsx";
 import { SoundSwitch } from "../hud/sound-switch.tsx";
 import { Asleep, Doing, Time } from "../hud/status.tsx";
+import { Stick } from "../hud/stick.tsx";
 import { FOCUS, PANE, TIPPED } from "../hud/surface.ts";
 import { Overhead } from "../hud/thought.tsx";
 import type { Shown } from "../hud/thought.tsx";
 import { Tip } from "../hud/tip.tsx";
 import { PANEL_COVERS, useBeside } from "../hud/use-beside.ts";
+import { useKeys } from "../hud/use-keys.ts";
 import { usePanel } from "../hud/use-panel.ts";
 import { useResting } from "../hud/use-resting.ts";
 import { shownOf, useThought } from "../hud/use-thought.ts";
 import { Welcome, useWelcome } from "../hud/welcome.tsx";
 import { RESIDENT_NAMES, Who } from "../hud/who.tsx";
-import type { You } from "../live/fish-messages.ts";
+import type { PearlWord, You } from "../live/fish-messages.ts";
 import type { Holding } from "../live/use-holder.ts";
 import { useKotako } from "../live/use-kotako.ts";
 import { useNow } from "../live/use-now.ts";
@@ -58,6 +62,9 @@ import { Treasure } from "../panels/treasure.tsx";
 import type { CardLine } from "../postcard/line.ts";
 import { Postcard } from "../postcard/postcard.tsx";
 import type { PanelId } from "../routes.ts";
+import type { RideView } from "../scene/camera.ts";
+import { createHelm } from "../scene/helm.ts";
+import type { Helm, Push } from "../scene/helm.ts";
 import type { Picked } from "../scene/stage.ts";
 import { useTitle } from "../shell.tsx";
 import { pop } from "../sound/sound.ts";
@@ -325,18 +332,24 @@ interface WorldProps {
    */
   onMet: (() => void) | null;
   /**
-   * The fish visitors swim as, which is this viewer's, and whether the
-   * camera rides behind it.
+   * The fish visitors swim as, and of this viewer's own, which it is, how
+   * the camera rides with it, what steers it and the pearl it can see.
    */
   visitors: {
     fish: readonly VisitorFish[];
     yours: string | null;
-    riding: boolean;
+    riding: RideView | null;
+    helm: Helm;
+    pearl: Point | null;
   };
   /** What a tap on the reef does, for a visitor who is a fish. */
   onTap: (picked: Picked) => void;
-  /** Has the camera ride behind the viewer's fish, or stop. */
-  onRide: () => void;
+  /** Has the camera ride with the viewer's fish, or stop. */
+  onRide: (view: RideView | null) => void;
+  /** Pushes the viewer's fish one way or another. */
+  onPush: (push: Push) => void;
+  /** How their hunt for a pearl is going, if they are on one. */
+  pearl: PearlWord | null;
   /** This viewer's fish, and a way to ask things of it. */
   you: You;
   ask: (ask: FishAsk) => void;
@@ -390,6 +403,67 @@ const BackFromRoom = ({ room, onReturn }: BackFromRoomProps) =>
     </div>
   );
 
+interface FootProps extends Pick<
+  WorldProps,
+  | "ask"
+  | "bare"
+  | "connected"
+  | "onMet"
+  | "onPush"
+  | "onRide"
+  | "pearl"
+  | "reading"
+  | "you"
+> {
+  holding: Holding | null;
+  riding: RideView | null;
+  /** Whether there is a fish for a thumb to steer. */
+  steered: boolean;
+}
+
+/**
+ * Over the foot of the screen, above the bar: the stick and the keys for a
+ * visitor who is a fish, the note for a first visit, word that the sound is
+ * off, and word of trouble, which is that touch with the reef has been lost.
+ */
+const Foot = ({
+  ask,
+  bare,
+  connected,
+  holding,
+  onMet,
+  onPush,
+  onRide,
+  pearl,
+  reading,
+  riding,
+  steered,
+  you,
+}: FootProps) => (
+  <div
+    className={`pointer-events-none fixed left-0 z-10 flex max-w-full flex-col items-start gap-3 px-(--edge-left) *:pointer-events-auto max-sm:right-0 max-sm:items-center ${OVER_THE_BAR}`}
+  >
+    {steered ? <Stick onPush={onPush} /> : null}
+    {bare || reading ? null : (
+      <FishPad
+        ask={ask}
+        holding={holding}
+        onRide={onRide}
+        pearl={pearl}
+        riding={riding}
+        you={you}
+      />
+    )}
+    {onMet === null ? null : <Welcome onClose={onMet} />}
+    <SoundNotice />
+    {connected ? null : (
+      <output className={NOTICE}>
+        Lost touch with the reef. Trying again.
+      </output>
+    )}
+  </div>
+);
+
 /**
  * The reef filling the screen, with a little laid over it on thin panes of
  * the green of Kotako's prints: Kotako's card in the top corner, with what
@@ -415,6 +489,8 @@ const World = ({
   visitors,
   onTap,
   onRide,
+  onPush,
+  pearl,
   you,
   ask,
   holding,
@@ -444,6 +520,10 @@ const World = ({
       : null;
 
   const [card, setCard] = useState<CardLine | null>(null);
+
+  // The fish is steered while nothing is open over the reef it swims on.
+  const steered = you.id !== null && !reading && card === null;
+  useKeys(steered, onPush);
 
   return (
     <>
@@ -502,31 +582,20 @@ const World = ({
           />
         </div>
       )}
-      {/*
-        Over the foot of the screen, above the bar: the note for a first
-        visit, word that the sound is off, and word of trouble, which is
-        that touch with the reef has been lost.
-      */}
-      <div
-        className={`pointer-events-none fixed left-0 z-10 flex max-w-full flex-col items-start gap-3 px-(--edge-left) *:pointer-events-auto max-sm:right-0 max-sm:items-center ${OVER_THE_BAR}`}
-      >
-        {bare || reading ? null : (
-          <FishPad
-            ask={ask}
-            holding={state.coin === undefined ? null : holding}
-            onRide={onRide}
-            riding={visitors.riding}
-            you={you}
-          />
-        )}
-        {onMet === null ? null : <Welcome onClose={onMet} />}
-        <SoundNotice />
-        {connected ? null : (
-          <output className={NOTICE}>
-            Lost touch with the reef. Trying again.
-          </output>
-        )}
-      </div>
+      <Foot
+        ask={ask}
+        bare={bare}
+        connected={connected}
+        holding={state.coin === undefined ? null : holding}
+        onMet={onMet}
+        onPush={onPush}
+        onRide={onRide}
+        pearl={pearl}
+        reading={reading}
+        riding={visitors.riding}
+        steered={steered}
+        you={you}
+      />
       {card === null ? null : (
         <Postcard
           line={card}
@@ -569,18 +638,44 @@ interface IslandProps {
 }
 
 /**
- * Whether the camera rides behind the viewer's fish, which it can only while
- * there is one, and a way to change that.
+ * The viewer's own fish at their hand: how the camera rides with it, which
+ * it can only while there is one, and the way to steer it. To steer it is to
+ * want to see where it goes, so that has the camera ride behind it.
  */
-const useRide = (yours: string | null) => {
-  const [ride, setRide] = useState(false);
-  const riding = ride && yours !== null;
+const useOwnFish = (yours: string | null, ask: (ask: FishAsk) => void) => {
+  const [view, setView] = useState<RideView | null>("behind");
+  const helm = useMemo(() => createHelm(ask), [ask]);
 
-  const onRide = useCallback(() => {
-    setRide(!riding);
-  }, [riding]);
+  const onPush = useCallback(
+    (push: Push): void => {
+      helm.push(push);
 
-  return { onRide, riding };
+      if (helm.steering()) {
+        setView((was) => was ?? "behind");
+      }
+    },
+    [helm]
+  );
+
+  // Anything else that sends the fish somewhere has it out of the hand.
+  const askOf = useCallback(
+    (asked: FishAsk): void => {
+      if (!isGesture(asked.do)) {
+        helm.release();
+      }
+
+      ask(asked);
+    },
+    [ask, helm]
+  );
+
+  return {
+    ask: askOf,
+    helm,
+    onPush,
+    onRide: setView,
+    riding: yours === null ? null : view,
+  };
 };
 
 /**
@@ -588,12 +683,13 @@ const useRide = (yours: string | null) => {
  * everything else there is to see opens over it.
  */
 export const Reef = ({ opened }: IslandProps) => {
-  const { ask, connected, fish, getNow, holding, state, you } = useKotako();
-  const { riding, onRide } = useRide(you.id);
+  const live = useKotako();
+  const { connected, fish, getNow, holding, pearl, state, you } = live;
+  const { ask, helm, onPush, onRide, riding } = useOwnFish(you.id, live.ask);
 
   const visitors = useMemo(
-    () => ({ fish, riding, yours: you.id }),
-    [fish, riding, you.id]
+    () => ({ fish, helm, pearl: pearl?.at ?? null, riding, yours: you.id }),
+    [fish, helm, pearl, riding, you.id]
   );
 
   const onTap = useMemo(() => swimOn(ask, you.id), [ask, you.id]);
@@ -661,7 +757,9 @@ export const Reef = ({ opened }: IslandProps) => {
           ask={ask}
           holding={holding}
           onMet={noted ? meet : null}
+          onPush={onPush}
           onRide={onRide}
+          pearl={pearl}
           onTap={onTap}
           onPiece={(id) => {
             if (panel !== "gallery") {

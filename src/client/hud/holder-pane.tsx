@@ -2,8 +2,10 @@ import { Wallet } from "lucide-react";
 
 import type { WornHolder } from "../../world/holder.ts";
 import { HOLDER_NAMES } from "../../world/holder.ts";
+import type { PearlWord } from "../live/fish-messages.ts";
 import type { Holding } from "../live/use-holder.ts";
 import type { StandardWallet } from "../wallet/standard.ts";
+import { tellWaiting } from "./pearl-line.tsx";
 import { FOCUS, ICON, KEY } from "./surface.ts";
 import { Tip } from "./tip.tsx";
 
@@ -92,26 +94,47 @@ const invite = (wallets: readonly StandardWallet[]): string =>
     ? "There is no Solana wallet in this browser."
     : "Hold Kotako's coin? Swim as your wallet's fish. It signs a message, and moves nothing.";
 
+/** How word of what came of a wallet is set, so that it is not missed. */
+const CAME_OF_IT =
+  "bg-terracotta text-foam rounded-xl px-3 py-2 text-center text-sm/5 font-bold text-pretty";
+
 interface HolderPaneProps {
   holding: Holding;
+  /** How they stand with the pearl hunt, if the reef has said. */
+  pearl: PearlWord | null;
 }
 
 /** What there is for a holder: their fish, or the wallets to swim as. */
 export const HolderPane = ({
   holding: { busy, holder, takeOff, wallets, wear, word },
-}: HolderPaneProps) => (
-  <div className="flex max-w-72 flex-col items-center gap-2">
-    <output className="text-center text-sm/5 text-pretty">
-      {word ?? (holder === null ? invite(wallets) : tellHolder(holder))}
-    </output>
-    <div className="flex flex-wrap justify-center gap-2">
-      {holder === null ? (
-        <Choice busy={busy} wallets={wallets} wear={wear} />
-      ) : (
-        <button className={SMALL_KEY} onClick={takeOff} type="button">
-          Be a plain fish
-        </button>
+  pearl,
+}: HolderPaneProps) => {
+  const waiting =
+    pearl === null || holder === null ? null : tellWaiting(pearl, holder);
+
+  return (
+    <div className="flex max-w-72 flex-col items-center gap-2">
+      <output
+        className={
+          word === null || busy
+            ? "text-center text-sm/5 text-pretty"
+            : CAME_OF_IT
+        }
+      >
+        {word ?? (holder === null ? invite(wallets) : tellHolder(holder))}
+      </output>
+      {waiting === null ? null : (
+        <p className="text-center text-sm/5 text-pretty">{waiting}</p>
       )}
+      <div className="flex flex-wrap justify-center gap-2">
+        {holder === null ? (
+          <Choice busy={busy} wallets={wallets} wear={wear} />
+        ) : (
+          <button className={SMALL_KEY} onClick={takeOff} type="button">
+            Be a plain fish
+          </button>
+        )}
+      </div>
     </div>
-  </div>
-);
+  );
+};

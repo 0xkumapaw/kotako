@@ -87,6 +87,14 @@ export interface CoinShell {
   from: string;
 }
 
+/** The pearl hunt, on a reef that has one. */
+export interface CoinPearls {
+  /** How much a pearl is, in SOL. */
+  sol: number;
+  /** How many are hidden in a day. */
+  aDay: number;
+}
+
 /**
  * What is known of Kotako's coin, for the picture to be drawn from. None of
  * it is told to Kotako, who knows nothing of money.
@@ -104,6 +112,11 @@ export interface CoinOnReef {
   treasury: CoinTreasury | null;
   /** What is sent back for a kept gift, or null on a reef that sends none. */
   shell: CoinShell | null;
+  /**
+   * The pearls holders look for, or null on a reef that hides none. What was
+   * kept of the coin before there were any has nothing here.
+   */
+  pearls?: CoinPearls | null;
 }
 
 /** The name of the one world there is. Viewers connect to it by this name. */

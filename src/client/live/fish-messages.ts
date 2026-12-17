@@ -5,6 +5,8 @@ import type { Gesture, VisitorFish } from "../../world/fish.ts";
 import type { HolderLook, WalletMessage } from "../../world/holder.ts";
 import { WALLET_MESSAGE, isHolderKind } from "../../world/holder.ts";
 import type { Point } from "../../world/map.ts";
+import { PEARL_MESSAGE, isHeat, isStanding } from "../../world/pearl.ts";
+import type { Going, PearlMessage } from "../../world/pearl.ts";
 
 /**
  * What the server says of the fish visitors swim as, read with care: it is
@@ -93,11 +95,15 @@ const readFish = (value: Json): VisitorFish | null => {
 /** How this viewer's asking about a wallet stands, as the server said. */
 export type WalletWord = Omit<WalletMessage, "type">;
 
-/** What the server said: the fish, this viewer's own, their wallet, or none of them. */
+/** How this viewer's hunt for a pearl is going, as the server said. */
+export type PearlWord = Omit<PearlMessage, "type">;
+
+/** What the server said: the fish, this viewer's own, their wallet, their hunt, or none of them. */
 export type Heard =
   | { type: "fish"; fish: VisitorFish[] }
   | { type: "you"; you: You }
   | { type: "wallet"; word: WalletWord }
+  | { type: "pearl"; word: PearlWord }
   | null;
 
 const readYou = (fields: JsonObject): { type: "you"; you: You } | null => {
@@ -132,6 +138,23 @@ const readWallet = (fields: JsonObject): Heard => {
   };
 };
 
+const readGoing = (value: Json | undefined): Going =>
+  value === "warmer" || value === "colder" ? value : null;
+
+const readPearl = ({ at, found, going, heat, standing }: JsonObject): Heard =>
+  isText(standing) && isStanding(standing)
+    ? {
+        type: "pearl",
+        word: {
+          at: readPoint(at),
+          found: isFinite(found) ? found : null,
+          going: readGoing(going),
+          heat: isText(heat) && isHeat(heat) ? heat : null,
+          standing,
+        },
+      }
+    : null;
+
 /** Reads what the server sent about the fish. */
 export const readHeard = (text: string): Heard => {
   const fields = readRecord(text);
@@ -145,6 +168,10 @@ export const readHeard = (text: string): Heard => {
 
   if (fields?.type === WALLET_MESSAGE) {
     return readWallet(fields);
+  }
+
+  if (fields?.type === PEARL_MESSAGE) {
+    return readPearl(fields);
   }
 
   return fields?.type === YOU_MESSAGE ? readYou(fields) : null;

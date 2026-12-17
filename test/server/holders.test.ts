@@ -10,6 +10,7 @@ import {
   passFor,
   readWalletAsk,
   settleHeld,
+  tellEmpty,
 } from "../../src/server/holders.ts";
 import type { Held } from "../../src/server/holders.ts";
 import type { Json } from "../../src/server/json.ts";
@@ -167,5 +168,11 @@ describe("how long a wallet has held", () => {
     });
     expect(holderFrom(null, LATER)).toBeNull();
     expect(holderFrom({ ...HELD, coins: 0 }, LATER)).toBeNull();
+  });
+
+  it("is told which account was empty by the ends of its address", () => {
+    expect(tellEmpty("7xKXabcdefghijkmnopqrst9fQ2")).toBe(
+      "There is none of Kotako's coin in 7xKX…9fQ2. Pick the account that holds it in your wallet, and try again."
+    );
   });
 });

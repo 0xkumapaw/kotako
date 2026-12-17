@@ -37,9 +37,15 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Two shells that landed, the newer first, as the server sends them. */
 const SENT: ShellsPage = {
   shells: [
-    { day: NINTH, signature: "2suyp15TUn7xbGfVjPmZ9VRvUeTo8FAK", sol: 0.02 },
+    {
+      day: NINTH,
+      pearl: false,
+      signature: "2suyp15TUn7xbGfVjPmZ9VRvUeTo8FAK",
+      sol: 0.02,
+    },
     {
       day: NINTH - DAY_MS,
+      pearl: true,
       signature: "5hQ1ZzY8mN3kLp2WvXc7RtB6dFgJ4sA9",
       sol: 0.005,
     },
@@ -202,6 +208,26 @@ describe("the page on Kotako's coin", () => {
   });
 });
 
+describe("the pearl hunt, on the page", () => {
+  it("says who may look and what a pearl is, on a reef that hides them", async () => {
+    const pearls = { aDay: 5, sol: 0.02 };
+    const within = await draw(<Treasure coin={{ ...READ, pearls }} />);
+    const said = part(within, "The pearl hunt").textContent;
+
+    const one = await draw(
+      <Treasure coin={{ ...READ, pearls: { ...pearls, aDay: 1 } }} />
+    );
+
+    const none = await draw(<Treasure coin={READ} />);
+
+    expect(said).toContain("5 pearls are hidden");
+    expect(said).toContain("0.02 SOL is sent");
+    expect(said).toContain("holds 1,000 or more");
+    expect(part(one, "The pearl hunt").textContent).toContain("A pearl is");
+    expect(none.textContent).not.toContain("pearl");
+  });
+});
+
 describe("the shells a reef has sent", () => {
   it("are asked for, and looked for until the server answers", async () => {
     keepWaiting();
@@ -225,7 +251,7 @@ describe("the shells a reef has sent", () => {
     ]);
     expect(wordsOf(sent, "li")).toStrictEqual([
       "9 Dec 20262suyp15T…0.02 SOL",
-      "8 Dec 20265hQ1ZzY8…0.005 SOL",
+      "8 Dec 20265hQ1ZzY8…a pearl, 0.005 SOL",
     ]);
     expect(wordsOf(sent, "span")).toContain("2");
     expect(

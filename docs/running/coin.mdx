@@ -1,13 +1,13 @@
 ---
 title: A coin on Solana
-description: Naming a coin for the reef to read from Solana, what it reads and how often, and the one thing a reef can send, which is a shell back for a kept gift.
+description: Naming a coin for the reef to read from Solana, what it reads and how often, and the two things a reef can send, which are a shell back for a kept gift and a pearl a holder found.
 sidebar:
   icon: fish
 ---
 
 A reef can be given a coin on Solana to watch. It reads two things about it, both of them public: who holds the most of it, and what is in one wallet named as the treasury. It is off until a mint is named.
 
-It can also send [a shell back for a kept gift](#a-shell-back-for-a-kept-gift): a little SOL, from a small wallet of its own. That is off until the wallet is made.
+It can also send [a shell back for a kept gift](#a-shell-back-for-a-kept-gift): a little SOL, from a small wallet of its own. That is off until the wallet is made. From the same wallet it can pay for [pearls that holders find](#the-pearl-hunt), which is off until it is turned on.
 
 :::note
 
@@ -71,6 +71,7 @@ What was read is sent to every viewer as `coin`, in [the live state](/docs/viewe
 | `whaleAt` | When a holder last took a good deal more, in the reef's time, or `null` |
 | `treasury` | The treasury's `sol` and `coins`, or `null` until it has been read. `coins` is `null` while the coin cannot be read |
 | `shell` | On a reef that sends shells, how much `sol` one is and the address they are sent `from`. Otherwise `null` |
+| `pearls` | On a reef with a pearl hunt, how much `sol` a pearl is and how many are hidden in a day, as `aDay`. Otherwise `null` |
 
 A reef with no coin sends no `coin` at all.
 
@@ -151,7 +152,7 @@ So a shell is never sent twice. It is tried three times, and after that it has f
 
 ### The ledger
 
-Every shell that has landed is listed on [the treasure page](/treasure), newest first, under **Shells sent**: the day its gift was kept, the start of the name the sending goes by on Solana, which links to it on Solscan, and how much it was. Over the list is how many have been sent and what they come to in all. The page lists the latest 50 and asks for them again every minute.
+Every shell that has landed is listed on [the treasure page](/treasure), newest first, under **Shells sent**, and so is what was sent for [a pearl](#the-pearl-hunt), which says that it is one: the day its gift was kept or its pearl was found, the start of the name the sending goes by on Solana, which links to it on Solscan, and how much it was. Over the list is how many have been sent and what they come to in all. The page lists the latest 50 and asks for them again every minute.
 
 It is the reef's own record, and anyone can hold it against Solana: each line is a sending from [the wallet shells are sent from](#the-wallet-shells-are-sent-from), which is on the same page. A shell is in it only once Solana has it in a block. One that is owed, on its way, failed or lapsed is not.
 
@@ -162,3 +163,35 @@ The ledger names no gift and no visitor, and gives the day and not the hour, so 
 The address is kept with the gift until the gift has been looked at for the last time, and then removed from it. If a shell is owed, the address is kept with the shell. A shell that has landed is on Solana for anyone to read, as everything there is.
 
 Whoever left the gift sees what became of its shell among [their own gifts](/gifts), with the way to look it up. [The ledger](#the-ledger) lists it by its name on Solana, without the address.
+
+## The pearl hunt
+
+[Holders of the coin can look for pearls](/docs/viewer/fish#the-pearl-hunt) hidden about the reef, and the first fish to swim onto one has it: a small, fixed amount of SOL, sent to the wallet the fish goes by.
+
+It needs [the wallet shells are sent from](#the-wallet-shells-are-sent-from), and two settings in `wrangler.jsonc`:
+
+```jsonc title="wrangler.jsonc"
+"PEARL_SOL": "0.02",
+"PEARLS_A_DAY": "5",
+```
+
+- **`PEARL_SOL`** is how much SOL one pearl is. It is empty in the repo, and while it is there is no hunt. It cannot be less than 0.001.
+- **`PEARLS_A_DAY`** is how many are hidden in a day, from midnight to midnight UTC: no more than eight, as each is about a place of its own.
+
+With those two, the most that can leave the wallet for pearls in a day is 0.1 SOL and its fees. That is besides what shells for gifts come to: neither counts against the other.
+
+The day is shared out evenly between its pearls, and each is let go at some moment of its own share. Where and when are drawn by chance that nobody can work out, and not from the world's seed, which every viewer is sent.
+
+**Pearls are out only while the wallet can pay for them.** The reef looks in it every five minutes and after each sending. While what is in it, less what is owed already, would not cover another pearl, the hunt rests by itself, and so it does if Solana will not say what is in it.
+
+Who may look is in `src/world/pearl.ts`: a wallet with 1,000 of the coin, seen to hold it for 7 days, that has had no pearl in 7 days, from a network that has had none today. The last is there because 1,000 of the coin costs very little, and anyone can spread coins over many wallets. It does not stop someone with many networks as well, so what holds the cost of the hunt is how many pearls there are and how much each is.
+
+A pearl is marked as found and what it comes to is owed in one step, so none is found twice or had without being owed. It is then [sent as a shell is](#how-it-is-sent), and is never sent twice. One that cannot be sent waits for a week, where a shell for a gift waits a day.
+
+Nothing a visitor sends can change how much a pearl is or where it is sent: that is the wallet that signed. Kotako is told none of it.
+
+:::warning
+
+A prize that only holders of a coin can win may come under the rules for lotteries, promotions or financial products where you or your visitors are. Find out before turning the hunt on.
+
+:::

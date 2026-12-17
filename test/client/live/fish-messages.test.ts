@@ -1,9 +1,11 @@
 import { describe, expect, it } from "bun:test";
 
 import { readHeard } from "../../../src/client/live/fish-messages.ts";
+import type { Json } from "../../../src/server/json.ts";
 import { FISH_MESSAGE, YOU_MESSAGE } from "../../../src/world/fish.ts";
 import type { VisitorFish } from "../../../src/world/fish.ts";
 import { WALLET_MESSAGE } from "../../../src/world/holder.ts";
+import { PEARL_MESSAGE } from "../../../src/world/pearl.ts";
 
 const FISH: VisitorFish = {
   follows: true,
@@ -88,6 +90,27 @@ describe("what the server says of the fish", () => {
       type: "wallet",
       word: { holder: null, once: null, pass: null, why: null },
     });
+  });
+
+  it("is how a hunt for a pearl is going, with anything amiss left out", () => {
+    const word = {
+      at: { x: 4, y: 5 },
+      found: null,
+      going: "warmer",
+      heat: "seen",
+      standing: "hunting",
+    };
+
+    const heard = (fields: Record<string, Json>) =>
+      readHeard(JSON.stringify({ ...word, ...fields, type: PEARL_MESSAGE }));
+
+    expect(heard({})).toMatchObject({ type: "pearl", word });
+    expect(
+      heard({ at: { x: "here" }, found: 0.02, going: "up", heat: "boiling" })
+    ).toMatchObject({
+      word: { at: null, found: 0.02, going: null, heat: null },
+    });
+    expect(heard({ standing: "asleep" })).toBeNull();
   });
 
   it("is nothing when it is not what it should be", () => {

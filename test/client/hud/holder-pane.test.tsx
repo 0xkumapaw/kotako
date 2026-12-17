@@ -29,6 +29,7 @@ describe("what there is for a holder", () => {
 
     const within = await draw(
       <HolderPane
+        pearl={null}
         holding={{
           ...HOLDING,
           wallets: [pretendWallet("One").wallet, pretendWallet("Two").wallet],
@@ -47,7 +48,7 @@ describe("what there is for a holder", () => {
   });
 
   it("is a way to a wallet's own browser where there is none in this one", async () => {
-    const within = await draw(<HolderPane holding={HOLDING} />);
+    const within = await draw(<HolderPane pearl={null} holding={HOLDING} />);
 
     expect(wordsOf(within, "output")).toStrictEqual([
       "There is no Solana wallet in this browser.",
@@ -65,6 +66,7 @@ describe("what there is for a holder", () => {
 
     const within = await draw(
       <HolderPane
+        pearl={null}
         holding={{
           ...HOLDING,
           holder: { age: 1, coins: 2_000_000, days: 12, kind: "manta" },
@@ -85,10 +87,41 @@ describe("what there is for a holder", () => {
 
   it("is word of how it went, before anything else", async () => {
     const within = await draw(
-      <HolderPane holding={{ ...HOLDING, word: "Try again soon." }} />
+      <HolderPane
+        pearl={null}
+        holding={{ ...HOLDING, word: "Try again soon." }}
+      />
+    );
+
+    const waiting = await draw(
+      <HolderPane
+        pearl={null}
+        holding={{ ...HOLDING, busy: true, word: "Say yes." }}
+      />
     );
 
     expect(wordsOf(within, "output")).toStrictEqual(["Try again soon."]);
+    // What came of it stands out, and being waited on does not.
+    expect(within.querySelector("output")?.className).toContain("terracotta");
+    expect(waiting.querySelector("output")?.className).not.toContain(
+      "terracotta"
+    );
+  });
+
+  it("says why a holder is not on the pearl hunt, where they are not", async () => {
+    const holder = { age: 0, coins: 5, days: 12, kind: "reef_fish" as const };
+    const word = { at: null, found: null, going: null, heat: null };
+
+    const within = await draw(
+      <HolderPane
+        holding={{ ...HOLDING, holder }}
+        pearl={{ ...word, standing: "few" }}
+      />
+    );
+
+    expect(wordsOf(within, "p")).toStrictEqual([
+      "Hold 1,000 or more to hunt for pearls.",
+    ]);
   });
 
   it("tells a fish's age as it would be said", () => {

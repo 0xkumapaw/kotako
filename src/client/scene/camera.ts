@@ -97,12 +97,57 @@ export const FURTHEST = 215;
 /** How far from Kotako it stands when nobody has moved it. */
 export const USUAL = 6.5;
 
+/** How the camera rides with a visitor's fish: behind it, or in its own eyes. */
+export type RideView = "behind" | "eyes";
+
+/** A visitor's fish the camera is riding with. */
+export interface Ride {
+  view: RideView;
+  /** How far back it rides left alone, in metres, which goes by the fish. */
+  back: number;
+  /** How far ahead of its middle the fish's eyes are, in metres. */
+  nose: number;
+  /** Whether a hand is steering the fish. */
+  steered: boolean;
+}
+
 /**
- * How far back the camera rides behind a visitor's fish, in metres, and how
- * quickly it comes round behind it as the fish turns.
+ * How quickly the camera comes round behind a fish as it turns, how quickly
+ * it keeps up with it, and how far down it looks on it.
  */
-export const RIDING = 3.4;
-const RIDING_TURN = 3.5;
+const RIDING_TURN = 3.2;
+const RIDING_TURN_STEERED = 2.1;
+const RIDING_KEEPS_UP = 12;
+const RIDING_TILT = 15 * DEGREES;
+
+/** How far ahead of the fish it looks, as a share of how far back it is. */
+const RIDING_LEAD = 0.45;
+
+/** How much further in and out than left alone a visitor may have it ride. */
+const RIDING_NEAREST = 0.6;
+const RIDING_FURTHEST = 3.5;
+
+/** How long a swing holds while the fish is steered before it drifts back, in seconds. */
+const RIDING_HOLD = 1.2;
+const RIDING_DRIFT = 2.5;
+
+/** How much wider than usual the lens is behind a fish and in its eyes, in degrees. */
+const RIDING_WIDER: Readonly<Record<RideView, number>> = {
+  behind: 12,
+  eyes: 28,
+};
+
+/** The widest the lens goes, in degrees. */
+export const WIDEST = 78;
+
+/** How far up and down a visitor can look from a fish's eyes. */
+const LOOK_UP = 35 * DEGREES;
+
+/** How far off what is looked at from a fish's eyes is taken to be, in metres. */
+const LOOKS_AT = 6;
+
+/** How far over the sand a fish's eyes keep, in metres. */
+const EYES_CLEAR = 0.35;
 
 /** How high the camera looks down from, close in and far out. */
 const TILT_NEAR = 6 * DEGREES;
@@ -201,6 +246,10 @@ export interface Framing {
   target: readonly [number, number, number];
   /** How far the camera is from what it looks at. */
   distance: number;
+  /** How much wider than usual the lens is to be, in degrees. */
+  wider: number;
+  /** Which way round the camera looks, as an angle on the map. */
+  looks: number;
 }
 
 export interface Subject {
@@ -230,10 +279,10 @@ export interface Subject {
    */
   back?: number;
   /**
-   * Whether the camera is riding behind a visitor's fish: close in, and
-   * quick to come round behind it, whatever a pull in or out asked for.
+   * The fish the camera is riding with, if it is: close in, and quick to
+   * come round behind it, however far back it had been pulled.
    */
-  riding?: boolean;
+  riding?: Ride | null;
 }
 
 /** How far round from the way the calf swims the camera stands to see its face. */
@@ -324,6 +373,10 @@ export const createRig = (initial = USUAL): Rig => {
 
   let side: number | null = null;
   let distance = initial;
+  let wider = 0;
+  // How many times further back than left alone it rides with a fish.
+  let pulled = 1;
+  let ridden = false;
   let focus: [number, number, number] | null = null;
 
   // The shortest way round to the south as it last was, and how far the
@@ -331,14 +384,120 @@ export const createRig = (initial = USUAL): Rig => {
   let southward: number | null = null;
   let astray = 0;
 
+  /** Lets what a visitor swung the camera by drift back, once it has been let be. */
+  const driftBack = (kept: boolean, hand: boolean, elapsed: number): void => {
+    idle += elapsed;
+
+    if (idle > (hand ? RIDING_HOLD : HOLD_SECONDS) && !held && !kept) {
+      const drift = approach(hand ? RIDING_DRIFT : 0.7, elapsed);
+      swung = mix(swung, 0, drift);
+      tipped = mix(tipped, 0, drift);
+    }
+  };
+
+  /** The camera in a fish's own eyes, looking the way it faces. */
+  const within = (
+    { heading = 0, x, y, z }: Subject,
+    { nose }: Ride,
+    heightAt: (x: number, z: number) => number
+  ): Framing => {
+    const round = heading + swung;
+    const up = clamp(-tipped, -LOOK_UP, LOOK_UP);
+    const at = [x + Math.cos(heading) * nose, z + Math.sin(heading) * nose];
+    const [eyeX = x, eyeZ = z] = at;
+    const eyeY = Math.max(y, heightAt(eyeX, eyeZ) + EYES_CLEAR);
+
+    // Behind it again, the camera begins from where the fish now is.
+    side = sideBehind(heading);
+    focus = [x, y, z];
+
+    return {
+      distance: LOOKS_AT,
+      looks: round,
+      position: [eyeX, eyeY, eyeZ],
+      target: [
+        eyeX + Math.cos(up) * Math.cos(round) * LOOKS_AT,
+        eyeY + Math.sin(up) * LOOKS_AT,
+        eyeZ + Math.cos(up) * Math.sin(round) * LOOKS_AT,
+      ],
+      wider,
+    };
+  };
+
+  /** The camera behind a fish and a little over it, looking where it is going. */
+  const behind = (
+    { heading = 0, kept, side: stood, x, y, z }: Subject,
+    { back, steered }: Ride,
+    elapsed: number,
+    heightAt: (x: number, z: number) => number
+  ): Framing => {
+    const lead = distance * RIDING_LEAD;
+
+    const aim: [number, number, number] = [
+      x + Math.cos(heading) * lead,
+      y + distance * 0.08,
+      z + Math.sin(heading) * lead,
+    ];
+
+    const keeps = approach(RIDING_KEEPS_UP, elapsed);
+    const last = focus ?? aim;
+    focus = [
+      mix(last[0], aim[0], keeps),
+      mix(last[1], aim[1], keeps),
+      mix(last[2], aim[2], keeps),
+    ];
+
+    // Steered back towards the camera, the fish is let come: a camera that
+    // hurried round behind it would turn the way back round with it.
+    const was = side ?? stood;
+    const off = turnBetween(was, stood);
+
+    const turns = steered
+      ? (RIDING_TURN_STEERED * (1 + Math.cos(off))) / 2
+      : RIDING_TURN;
+
+    // For someone who would have less moving, it comes round more gently.
+    side = was + off * approach(turns * (kept === true ? 0.6 : 1), elapsed);
+    distance = mix(distance, back * pulled, approach(5, elapsed));
+
+    const round = side + swung;
+    const tilt = clamp(RIDING_TILT + tipped, TILT_DOWN, STEEPEST);
+    // How far back it is from the fish, which is nearer than what it looks at.
+    const flat = Math.cos(tilt) * distance;
+    const stands = [x + Math.cos(round) * flat, z + Math.sin(round) * flat];
+    const [standsX = x, standsZ = z] = stands;
+
+    return {
+      distance,
+      looks: round + Math.PI,
+      position: [
+        standsX,
+        Math.max(
+          y + Math.sin(tilt) * distance,
+          heightAt(standsX, standsZ) + CLEARANCE
+        ),
+        standsZ,
+      ],
+      target: focus,
+      wider,
+    };
+  };
+
   return {
     frame: (subject, elapsed, heightAt, sea = 0) => {
-      idle += elapsed;
+      const ride = subject.riding ?? null;
+      driftBack(subject.kept === true, ride?.steered === true, elapsed);
+      ridden = ride !== null;
+      wider = mix(
+        wider,
+        ride === null ? 0 : RIDING_WIDER[ride.view],
+        approach(6, elapsed)
+      );
 
-      if (idle > HOLD_SECONDS && !held && subject.kept !== true) {
-        const drift = approach(0.7, elapsed);
-        swung = mix(swung, 0, drift);
-        tipped = mix(tipped, 0, drift);
+      if (ride !== null) {
+        return ride.view === "eyes"
+          ? within(subject, ride, heightAt)
+          : behind(subject, ride, elapsed, heightAt);
       }
 
       const far = smoothstep(
@@ -362,18 +521,14 @@ export const createRig = (initial = USUAL): Rig => {
         mix(focus[2], aim[2], settle),
       ];
 
-      const riding = subject.riding === true;
-
       side =
         side === null
           ? subject.side
-          : side +
-            turnBetween(side, subject.side) *
-              approach(riding ? RIDING_TURN : 1.1, elapsed);
+          : side + turnBetween(side, subject.side) * approach(1.1, elapsed);
       distance = mix(
         distance,
-        riding ? RIDING : Math.min(FURTHEST, wanted * (subject.back ?? 1)),
-        approach(riding || subject.back === undefined ? 6 : 2.2, elapsed)
+        Math.min(FURTHEST, wanted * (subject.back ?? 1)),
+        approach(subject.back === undefined ? 6 : 2.2, elapsed)
       );
 
       // Pulled right back, the camera goes round to the south, so that the
@@ -412,7 +567,13 @@ export const createRig = (initial = USUAL): Rig => {
         Math.max(heightAt(x, z), sea) + CLEARANCE
       );
 
-      return { distance, position: [x, y, z], target: focus };
+      return {
+        distance,
+        looks: round + Math.PI,
+        position: [x, y, z],
+        target: focus,
+        wider,
+      };
     },
     hold: () => {
       held = true;
@@ -425,7 +586,12 @@ export const createRig = (initial = USUAL): Rig => {
       idle = 0;
     },
     zoom: (by) => {
-      wanted = clamp(wanted * by, NEAREST, FURTHEST);
+      if (ridden) {
+        pulled = clamp(pulled * by, RIDING_NEAREST, RIDING_FURTHEST);
+      } else {
+        wanted = clamp(wanted * by, NEAREST, FURTHEST);
+      }
+
       idle = 0;
     },
   };

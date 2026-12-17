@@ -3,7 +3,8 @@ import type { LandedRow, LandedTotals } from "../jobs/shell.ts";
 
 /**
  * The shells the reef owes and has sent: one at the most for a kept gift,
- * to the address its visitor gave. A row is all that is kept of the
+ * to the address its visitor gave, and one for each pearl a holder found,
+ * to the wallet their fish went by. A row is all that is kept of the
  * address, which is on Solana for anyone to read once a shell has landed.
  */
 
@@ -60,15 +61,16 @@ export interface Owed {
 
 /**
  * Notes that a shell is owed for a gift, if the day has one left and the
- * address has not had one today. It says whether it did.
+ * address has not had one today. It says whether it did. What is owed for a
+ * pearl is no part of the count.
  */
 export const oweShell = (sql: SqlStorage, owed: Owed): boolean =>
   sql.exec(
     `INSERT INTO shells (gift, wallet, lamports, status, real_at)
      SELECT ?, ?, ?, 'owed', ?
-     WHERE (SELECT COUNT(*) FROM shells WHERE real_at >= ?) < ?
+     WHERE (SELECT COUNT(*) FROM shells WHERE pearl = 0 AND real_at >= ?) < ?
        AND NOT EXISTS (
-         SELECT 1 FROM shells WHERE wallet = ? AND real_at >= ?
+         SELECT 1 FROM shells WHERE pearl = 0 AND wallet = ? AND real_at >= ?
        )
      ON CONFLICT (gift) DO NOTHING`,
     owed.gift,
@@ -160,13 +162,31 @@ export const takeBackShell = (
   );
 };
 
-/** Lets lapse every shell that has been owed since before a time. */
-export const lapseShells = (sql: SqlStorage, before: number): void => {
+/**
+ * Lets lapse every shell for a gift that has been owed since before a time,
+ * and every one for a pearl since before another.
+ */
+export const lapseShells = (
+  sql: SqlStorage,
+  before: number,
+  pearlsBefore: number
+): void => {
   sql.exec(
-    "UPDATE shells SET status = 'lapsed' WHERE status = 'owed' AND real_at < ?",
+    `UPDATE shells SET status = 'lapsed'
+     WHERE status = 'owed' AND real_at < IIF(pearl = 1, ?, ?)`,
+    pearlsBefore,
     before
   );
 };
+
+/** How many lamports are owed, or on their way, all together. */
+export const lamportsOwed = (sql: SqlStorage): number =>
+  sql
+    .exec<{ lamports: number }>(
+      `SELECT COALESCE(SUM(lamports), 0) AS lamports
+       FROM shells WHERE status IN ('owed', 'sent')`
+    )
+    .one().lamports;
 
 /**
  * The latest shells that landed, newest first. Nothing of the gift a shell
@@ -176,7 +196,7 @@ export const lapseShells = (sql: SqlStorage, before: number): void => {
 export const landedShells = (sql: SqlStorage, most: number): LandedRow[] =>
   sql
     .exec<LandedRow>(
-      `SELECT signature, lamports, real_at FROM shells
+      `SELECT signature, lamports, real_at, pearl FROM shells
        WHERE status = 'landed' AND signature IS NOT NULL
        ORDER BY real_at DESC, rowid DESC LIMIT ?`,
       most

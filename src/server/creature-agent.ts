@@ -78,6 +78,7 @@ import type { WalletAsk, WalletMessage, WornHolder } from "../world/holder.ts";
 import { spotsAt } from "../world/home.ts";
 import { LETTERS_PER_DAY, atPost } from "../world/letters.ts";
 import { MADE_RECALLED, MADE_TYPE } from "../world/made.ts";
+import type { Point } from "../world/map.ts";
 import type {
   BrainPage,
   DiaryPage,
@@ -90,6 +91,7 @@ import type {
   Resident,
   ShellsPage,
 } from "../world/pages.ts";
+import type { Standing } from "../world/pearl.ts";
 import {
   POSTS_PER_DAY,
   postReadyAt,
@@ -240,9 +242,17 @@ import {
   untoldMakes,
 } from "./db/makes.ts";
 import {
+  hadBy,
+  keepHidden,
+  pearlsOut,
+  prunePearls,
+  takePearl,
+} from "./db/pearls.ts";
+import {
   endShell,
   forgetWallet,
   landedShells,
+  lamportsOwed,
   landedTotals,
   lapseShells,
   markShellSent,
@@ -336,7 +346,7 @@ import {
 } from "./db/x.ts";
 import { DEEPSEEK_PRICES } from "./deepseek.ts";
 import { diaryOf } from "./diary.ts";
-import type { Seat } from "./fishes.ts";
+import type { Reef, Seat } from "./fishes.ts";
 import {
   answerAsk,
   describeDoings,
@@ -369,6 +379,7 @@ import {
   passFor,
   readWalletAsk,
   settleHeld,
+  tellEmpty,
 } from "./holders.ts";
 import type { CalfMind, CalfSeen } from "./jobs/calf.ts";
 import {
@@ -392,6 +403,7 @@ import { createMaker, fitMade } from "./jobs/maker.ts";
 import type { Reader } from "./jobs/reader.ts";
 import { createReader, fitReading } from "./jobs/reader.ts";
 import {
+  LAMPORTS_KEPT,
   SHELLS_EVERY_MS,
   SHELLS_SHOWN,
   SHELL_KEPT_MS,
@@ -400,6 +412,7 @@ import {
   lamportsOf,
   ledgerOf,
   prepareShell,
+  purseHolds,
   purseFor,
   readShellSettings,
   sendShell,
@@ -462,6 +475,18 @@ import { createSessionMind } from "./mind/session-mind.ts";
 import type { Fixed } from "./mind/sessions.ts";
 import { createFixtures } from "./mind/sessions.ts";
 import { createWanderer } from "./mind/wanderer.ts";
+import {
+  PEARL_KEPT_MS,
+  PEARL_LOG_DAYS,
+  PURSE_EVERY_MS,
+  hidePearls,
+  reached,
+  readPearlSettings,
+  standingOf,
+  tellHunt,
+  tellStanding,
+} from "./pearls.ts";
+import type { Chance, Pearl, PearlSettings } from "./pearls.ts";
 import { cleanDrawing, cleanPicture } from "./pictures.ts";
 import type { Ask as AskOffice, Door, Letter, Listed } from "./post/door.ts";
 import { collectMail, postLetter, readCreatures } from "./post/door.ts";
@@ -525,6 +550,12 @@ const TICK_SECONDS = 2;
 
 /** How long a fish's id is. */
 const FISH_ID_LENGTH = 12;
+
+/** How long after a fish is steered everyone is shown it, in real time. */
+const STEERING_SHOWN_MS = 120;
+
+/** How many numbers chance is drawn from. */
+const CHANCES = 2 ** 32;
 
 /** How long what a fish did by Kotako is news for, in real time. */
 const FISH_NEWS_MS = 30 * 60 * 1000;
@@ -845,6 +876,36 @@ interface HeldRead {
   holder: WornHolder | null;
 }
 
+/** The seat of a viewer who is a fish, and swims as a holder. */
+type HoldersSeat = Seat & {
+  fish: VisitorFish;
+  holder: WornHolder;
+  wallet: string;
+};
+
+const isHolders = (seat: Seat | null): seat is HoldersSeat =>
+  seat !== null &&
+  seat.fish !== null &&
+  seat.holder !== null &&
+  seat.wallet !== null;
+
+/** A moment the pearl hunt is seen to, in world time and in real, with where Kotako is. */
+interface Moment {
+  at: number;
+  kotako: Point;
+  real: number;
+}
+
+/**
+ * Chance that nobody can work out, from 0 up to 1. The world's own comes
+ * from its seed, which is sent to every viewer.
+ */
+const chance: Chance = () => {
+  const [drawn = 0] = crypto.getRandomValues(new Uint32Array(1));
+
+  return drawn / CHANCES;
+};
+
 /** The wallet that signed what it was given, or null if it did not. */
 const signerOf = async (
   address: string,
@@ -955,6 +1016,27 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
   /** When each visitor last had a wallet read, by who they are. */
   readonly #readFor = new Map<string, number>();
+
+  /** Whether fish that were steered are waiting to be shown to everyone. */
+  #showing = false;
+
+  /** The pearls that are out to be found, as they last were. */
+  #pearls: readonly Pearl[] = [];
+
+  /** When the fish were last looked at for a pearl, in world time. */
+  #soughtAt = 0;
+
+  /** What each viewer was last told of the hunt, by the id of its connection. */
+  readonly #toldOfPearls = new Map<string, string>();
+
+  /** How many lamports pearls and shells may be sent out of, once it is known. */
+  #inPurse: number | null = null;
+
+  /** When that was last asked, in real milliseconds. */
+  #purseAt = 0;
+
+  /** Looking in the wallet they are sent from, while that is going on. */
+  #lookingIn: Promise<void> | null = null;
 
   /** Reading Kotako's coin, while that is going on. */
   #counting: Promise<void> | null = null;
@@ -1194,12 +1276,16 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       holder: null,
       once: null,
       plain,
+      steered: { count: 0, since: 0 },
       swamAt: 0,
       wallet: null,
       who,
     };
 
     connection.setState(seat);
+    // A page that has found the reef again has the id it had, and has
+    // forgotten what it was told of the hunt.
+    this.#toldOfPearls.delete(connection.id);
     connection.send(this.#fishMessage());
   }
 
@@ -1227,6 +1313,10 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
     const real = Date.now();
     const at = this.#now();
+
+    // The way it has come is gone over for a pearl before it is turned off it.
+    this.#seek(connection, { at, kotako: poseAt(world.creature, at), real });
+
     const others = this.#seats(connection);
 
     const glass = (): number =>
@@ -1235,19 +1325,28 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         GLASS_PER_DAY - glassLeftBy(this.#sql, seat.who, real - REAL_DAY_MS)
       );
 
-    const answered = answerAsk(seat, ask, {
+    const reef: Reef = {
       at,
       fish: others.filter((other) => other.fish !== null).length,
-      glass: glass(),
+      // Steering is asked for many times a second, and has no use for it.
+      glass: ask.do === "steer" ? 0 : glass(),
       kotako: poseAt(world.creature, at),
       newId: newVisitorId().slice(0, FISH_ID_LENGTH),
       own: others.filter(
         (other) => other.fish !== null && other.who === seat.who
       ).length,
       real,
-    });
+    };
+
+    const answered = answerAsk(seat, ask, reef);
 
     connection.setState(answered.seat);
+
+    if (ask.do === "steer") {
+      this.#showSteering();
+
+      return;
+    }
 
     if (answered.done !== null) {
       noteDoing(this.#sql, {
@@ -1272,6 +1371,22 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     if (answered.why === null) {
       this.broadcast(this.#fishMessage());
     }
+  }
+
+  /**
+   * Has everyone watching shown the fish that are being steered, a few times
+   * a second at the most however many of them there are.
+   */
+  #showSteering(): void {
+    if (this.#showing) {
+      return;
+    }
+
+    this.#showing = true;
+    setTimeout(() => {
+      this.#showing = false;
+      this.broadcast(this.#fishMessage());
+    }, STEERING_SHOWN_MS);
   }
 
   /** A viewer goes, and its fish with it. */
@@ -1424,6 +1539,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     this.checkCoin(real);
     this.checkHolders(real);
     this.checkShells(real);
+    this.tendPearls(real);
     this.startWeighing(real);
     this.startMail(at);
     this.checkMail(real);
@@ -1792,6 +1908,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   /** Swaps how Solana is reached. Only tests do this. */
   useSolana(send: Send): void {
     this.#solana = send;
+    // What shells are sent with keeps the way to Solana it was made with.
+    this.#purse = null;
   }
 
   /**
@@ -1823,15 +1941,20 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       const at = readClock(this.#clock(real), real);
       const purse = await this.#purseFor(settings);
       const shells = this.#shellSettings();
+      const hunt = this.#pearlSettings();
 
       const { coin, problems } = await lookAtCoin(
         settings,
         rpc,
         kept.seen,
         at,
-        purse === null || shells === null
-          ? null
-          : { from: purse.wallet.address, sol: shells.sol }
+        {
+          pearls: purse === null ? null : hunt,
+          shell:
+            purse === null || shells === null
+              ? null
+              : { from: purse.wallet.address, sol: shells.sol },
+        }
       );
 
       for (const problem of problems) {
@@ -1913,7 +2036,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
     if (read.holder === null) {
       tellOfWallet(connection, {
-        why: signed ? "There is none of Kotako's coin in that wallet." : null,
+        why: signed ? tellEmpty(address) : null,
       });
 
       return;
@@ -2103,6 +2226,184 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   }
 
   /**
+   * The pearl hunt, on a reef that has one: one with a coin, and a wallet to
+   * send what is found from.
+   */
+  #pearlSettings(): PearlSettings | null {
+    return this.#shellSettings() === null
+      ? null
+      : readPearlSettings(this.env.PEARL_SOL, this.env.PEARLS_A_DAY);
+  }
+
+  /**
+   * Sees to the pearl hunt: hides the day's pearls, looks at whether a
+   * holder's fish has come up to one, and tells each holder who is a fish
+   * how near they are. It answers with how many pearls are out.
+   *
+   * No pearl is out that the wallet could not pay for, so the hunt rests by
+   * itself while there is too little in it. Kotako is told none of this.
+   *
+   * It goes by real time, which is given so that the tests can choose it.
+   */
+  tendPearls(real: number = Date.now()): number {
+    const hunt = this.#pearlSettings();
+    const world = loadWorld(this.#sql);
+
+    if (hunt === null || world === null) {
+      this.#pearls = [];
+
+      return 0;
+    }
+
+    this.#lookInPurse(real);
+
+    const day = spendingDayStart(real);
+    const each = lamportsOf(hunt.sol);
+
+    keepHidden(this.#sql, day, () => hidePearls(hunt.aDay, day, chance));
+
+    const spare =
+      (this.#inPurse ?? 0) - lamportsOwed(this.#sql) - each - LAMPORTS_KEPT;
+
+    this.#pearls = spare < 0 ? [] : pearlsOut(this.#sql, day, real);
+
+    const at = readClock(this.#clock(real), real);
+    const kotako = poseAt(world.creature, at);
+
+    for (const viewer of this.getConnections()) {
+      this.#seek(viewer, { at, kotako, real });
+      this.#tellOfPearls(viewer, { at, kotako, real });
+    }
+
+    this.#soughtAt = at;
+
+    return this.#pearls.length;
+  }
+
+  /** Looks at how much is in the wallet pearls are sent from, now and then. */
+  #lookInPurse(real: number): void {
+    const coin = this.#coinSettings();
+
+    if (
+      coin === null ||
+      this.#lookingIn !== null ||
+      real - this.#purseAt < PURSE_EVERY_MS
+    ) {
+      return;
+    }
+
+    this.#purseAt = real;
+
+    const look = async (): Promise<void> => {
+      const purse = await this.#purseFor(coin);
+      let held: number | null = null;
+
+      try {
+        held = purse === null ? null : await purseHolds(purse);
+      } finally {
+        // If Solana will not say, there is taken to be nothing in it.
+        this.#inPurse = held;
+      }
+    };
+
+    this.#lookingIn = settle(
+      look(),
+      "Looking in the wallet pearls are sent from failed.",
+      () => {
+        this.#lookingIn = null;
+      }
+    );
+  }
+
+  /** Waits for the wallet pearls are sent from to be looked in, if it is being. */
+  async whenLookedIn(): Promise<void> {
+    await this.#lookingIn;
+  }
+
+  /**
+   * Looks at whether a holder's fish has come up to a pearl since the fish
+   * were last looked at, and gives it to them if they may have one: it is
+   * then owed to the wallet their fish goes by, and nobody else finds it.
+   */
+  #seek(viewer: Connection, { at, kotako, real }: Moment): void {
+    const seat = seatOf(viewer);
+    const hunt = this.#pearlSettings();
+
+    if (!isHolders(seat) || hunt === null) {
+      return;
+    }
+
+    const pearl = reached(this.#pearls, seat.fish, {
+      at,
+      kotako,
+      since: this.#soughtAt,
+    });
+
+    if (
+      pearl === null ||
+      this.#standing(seat, real, this.#pearls.length) !== "hunting"
+    ) {
+      return;
+    }
+
+    const taken = this.ctx.storage.transactionSync(() =>
+      takePearl(
+        this.#sql,
+        pearl.id,
+        { place: seat.who, wallet: seat.wallet },
+        { lamports: lamportsOf(hunt.sol), real }
+      )
+    );
+
+    this.#pearls = this.#pearls.filter(({ id }) => id !== pearl.id);
+
+    if (taken) {
+      viewer.send(JSON.stringify(tellStanding("had", hunt.sol)));
+      // That is the last word of it until how they stand has changed.
+      this.#toldOfPearls.set(viewer.id, JSON.stringify(tellStanding("had")));
+    }
+  }
+
+  /** How a holder stands with the hunt. */
+  #standing(seat: HoldersSeat, real: number, out: number): Standing {
+    const had = hadBy(
+      this.#sql,
+      { place: seat.who, wallet: seat.wallet },
+      spendingDayStart(real),
+      real
+    );
+
+    return standingOf(seat.holder, had, out);
+  }
+
+  /** Tells a holder who is a fish how their hunt is going, if it has changed. */
+  #tellOfPearls(viewer: Connection, { at, kotako, real }: Moment): void {
+    const seat = seatOf(viewer);
+
+    if (!isHolders(seat)) {
+      this.#toldOfPearls.delete(viewer.id);
+
+      return;
+    }
+
+    const standing = this.#standing(seat, real, this.#pearls.length);
+
+    const word = JSON.stringify(
+      standing === "hunting"
+        ? tellHunt(this.#pearls, seat.fish, at, kotako)
+        : tellStanding(standing)
+    );
+
+    if (
+      word !== this.#toldOfPearls.get(viewer.id) &&
+      viewer.readyState === WebSocket.OPEN
+    ) {
+      this.#toldOfPearls.set(viewer.id, word);
+      viewer.send(word);
+    }
+  }
+
+  /**
    * What shells are sent with, or null on a reef that sends none. The
    * wallet is made from its secret once and kept, as making it takes a
    * moment. A secret that is not one sends nothing.
@@ -2185,7 +2486,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     }
 
     this.#paidAt = real;
-    lapseShells(this.#sql, real - SHELL_KEPT_MS);
+    lapseShells(this.#sql, real - SHELL_KEPT_MS, real - PEARL_KEPT_MS);
     const shell = nextShell(this.#sql);
 
     if (shell === null) {
@@ -2220,6 +2521,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
       if (fate === "landed" || fate === "failed") {
         endShell(this.#sql, shell.gift, fate);
+        // There is less in the wallet now, so it is looked in again.
+        this.#purseAt = 0;
       }
 
       if (fate === "expired") {
@@ -5394,6 +5697,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     pruneDoings(this.#sql, today - REAL_DAY_MS);
     // Nor is a wallet whose holder has long stopped coming.
     forgetHeld(this.#sql, today - HELD_KEPT_MS);
+    // Nor where the pearls were found from, nor who had those of long ago.
+    prunePearls(this.#sql, today, today - PEARL_LOG_DAYS * REAL_DAY_MS);
     this.#readFor.clear();
 
     return pruneTurns(this.#sql, today - TURN_LOG_DAYS * REAL_DAY_MS);

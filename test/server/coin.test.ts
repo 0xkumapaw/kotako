@@ -264,6 +264,7 @@ describe("a look at Kotako's coin", () => {
       { id: "CalCalCa", share: 0.01 },
     ],
     mint: MINT,
+    pearls: null,
     shell: null,
     treasury: { coins: 5, sol: 1 },
     treasuryAddress: TREASURY,
@@ -279,6 +280,7 @@ describe("a look at Kotako's coin", () => {
       coin: {
         holders: LAST.holders,
         mint: MINT,
+        pearls: null,
         shell: null,
         treasury: { coins: 0, sol: 2 },
         treasuryAddress: TREASURY,
@@ -325,6 +327,7 @@ describe("a look at Kotako's coin", () => {
     expect(look.coin).toStrictEqual({
       holders: [],
       mint: MINT,
+      pearls: null,
       shell: null,
       treasury: null,
       treasuryAddress: TREASURY,

@@ -908,23 +908,61 @@ describe("being a fish on the reef", () => {
     });
 
     expect(sent).toStrictEqual([]);
-    expect(scene().visitors).toStrictEqual({
+    expect(scene().visitors).toMatchObject({
       fish: [],
-      riding: false,
+      pearl: null,
+      riding: null,
       yours: null,
     });
+    expect(seek("[data-stick]")).toBeNull();
   });
 
-  it("has the camera ride behind the visitor's fish, and stop", async () => {
+  it("rides behind the fish from the first, then in its eyes, then back on Kotako", async () => {
     await visit(world);
     await openLine();
     await becomeFish();
-    await press(find('button[aria-label="Ride behind your fish"]'));
-    const riding = scene().visitors?.riding;
-    await press(find('button[aria-label="Back to watching Kotako"]'));
+    const views = [scene().visitors?.riding];
 
-    expect(riding).toBeTruthy();
-    expect(scene().visitors?.riding).toBeFalsy();
+    for (let turn = 0; turn < 3; turn += 1) {
+      // oxlint-disable-next-line no-await-in-loop -- one press after another.
+      await press(find("[data-camera]"));
+      views.push(scene().visitors?.riding);
+    }
+
+    expect(views).toStrictEqual(["behind", "eyes", null, "behind"]);
+  });
+
+  it("steers the fish by the keys, and rides behind it again to do so", async () => {
+    await visit(world);
+    await openLine();
+    await becomeFish();
+    await press(find("[data-camera]"));
+    await press(find("[data-camera]"));
+    const { helm } = scene().visitors ?? {};
+    const before = [scene().visitors?.riding, helm?.steering()];
+    await act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
+    });
+    const pushed = [scene().visitors?.riding, helm?.steering()];
+    await act(() => {
+      window.dispatchEvent(new KeyboardEvent("keyup", { code: "KeyW" }));
+    });
+
+    expect(before).toStrictEqual([null, false]);
+    expect(pushed).toStrictEqual(["behind", true]);
+    expect(helm?.steering()).toBeFalsy();
+    expect(seek("[data-stick]")).not.toBeNull();
+  });
+
+  it("does what a fish can do without letting go of it", async () => {
+    await visit(world);
+    await openLine();
+    await becomeFish();
+    await press(find('button[aria-label="Blow bubbles"]'));
+
+    expect(sent.map((text) => JSON.parse(text))).toStrictEqual([
+      { do: "bubbles", type: "kotako:ask" },
+    ]);
   });
 });
 

@@ -221,7 +221,12 @@ describe("a shell back for a kept gift", () => {
     expect(result.before).toStrictEqual({ shells: [], sol: 0, total: 0 });
     expect(result.ledger).toStrictEqual({
       shells: [
-        { day: result.day, signature: result.signature, sol: SHELL_SOL },
+        {
+          day: result.day,
+          pearl: false,
+          signature: result.signature,
+          sol: SHELL_SOL,
+        },
       ],
       sol: SHELL_SOL,
       total: 1,
@@ -491,7 +496,7 @@ describe("how many shells are owed", () => {
         await begin(agent, solana);
         const real = Date.now();
         oweShell(sql, { ...owed("gift-1", VISITOR, real), dayStart: 0 });
-        lapseShells(sql, real);
+        lapseShells(sql, real, real);
         const kept = shellsIn(sql).map(({ status }) => status);
         const paid = await pay(agent, real + SHELL_KEPT_MS + 1);
 

@@ -6,8 +6,8 @@ import { hashUnit } from "./random.ts";
 
 /**
  * The fish visitors swim as. A visitor who wants to can be a fish on the
- * reef for as long as their page is open: they tap where to swim, or tap
- * Kotako to follow it, and they can blow bubbles, do a loop, nudge Kotako or
+ * reef for as long as their page is open: they steer it, or tap where to
+ * swim, or tap Kotako to follow it, and they can blow bubbles, do a loop, nudge Kotako or
  * leave it a bit of sea glass. Everyone watching sees every fish.
  *
  * A fish is not part of the world, which runs the same with none: it is kept
@@ -33,7 +33,7 @@ export const isGesture = (value: string): value is Gesture =>
 export const FISH_MOST = 30;
 
 /** How far a fish swims in a second, in map units: a good deal quicker than Kotako crawls. */
-export const FISH_SPEED = 10;
+export const FISH_SPEED = 14;
 
 /** How near Kotako a fish has to be to be with it, in map units. */
 export const NEAR_KOTAKO = 25;
@@ -43,6 +43,14 @@ const FOLLOW_REACH: readonly [number, number] = [7, 11];
 
 /** How long a fish must leave between one swim and the next, in real time. */
 export const SWIM_REST_MS = 1000;
+
+/**
+ * How many times a fish that is being steered may be turned in so long, in
+ * real time. A visitor with the keys or a stick turns all the while, and is
+ * held only to what a hand could ask for.
+ */
+export const STEERS_MOST = 60;
+export const STEERS_WINDOW_MS = 10_000;
 
 /** How long a fish must leave between one gesture and the next, in real time. */
 export const GESTURE_REST_MS = 4000;
@@ -228,6 +236,7 @@ export type FishAsk =
   | { do: "join" }
   | { do: "leave" }
   | { do: "swim"; to: Point }
+  | { do: "steer"; to: Point }
   | { do: "follow" }
   | { do: Gesture };
 

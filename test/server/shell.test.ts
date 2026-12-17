@@ -275,17 +275,23 @@ describe("the ledger of shells sent", () => {
   it("lists each that landed by its name, in SOL, and by its day alone", () => {
     const ledger = ledgerOf(
       [
-        { lamports: 20_000_000, real_at: NOON, signature: SIGNATURE },
-        { lamports: SHELL, real_at: MIDNIGHT - 1, signature: "an-older-one" },
+        { lamports: 20_000_000, pearl: 0, real_at: NOON, signature: SIGNATURE },
+        {
+          lamports: SHELL,
+          pearl: 1,
+          real_at: MIDNIGHT - 1,
+          signature: "an-older-one",
+        },
       ],
       { lamports: 45_000_000, shells: 3 }
     );
 
     expect(ledger).toStrictEqual({
       shells: [
-        { day: MIDNIGHT, signature: SIGNATURE, sol: 0.02 },
+        { day: MIDNIGHT, pearl: false, signature: SIGNATURE, sol: 0.02 },
         {
           day: MIDNIGHT - 24 * 60 * 60 * 1000,
+          pearl: true,
           signature: "an-older-one",
           sol: 0.005,
         },
