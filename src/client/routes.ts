@@ -16,8 +16,7 @@ export const PAGES = [
 
 /**
  * How Kotako works is written up in pages of their own, apart from the reef.
- * They are not part of the viewer: the menu's last button but one opens them
- * in a tab of their own.
+ * They are not part of the viewer: the menu opens them in a tab of their own.
  */
 export const DOCS = { href: "/docs", label: "Docs" } as const;
 
@@ -29,6 +28,12 @@ export const DOCS = { href: "/docs", label: "Docs" } as const;
 export const ACCOUNT = {
   href: "https://x.com/kotakoworld",
   label: "Kotako on X",
+} as const;
+
+/** Where Kotako's code is, for anyone to read. It is beside the account on X. */
+export const CODE = {
+  href: "https://github.com/0xkumapaw/kotako",
+  label: "Code on GitHub",
 } as const;
 
 /** Pages that have an address and no place in the menu. */

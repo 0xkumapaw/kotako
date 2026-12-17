@@ -81,10 +81,10 @@ const startWorld = (): void => {
   });
 };
 
-// Where the releases the changelog is made from are read from. Neither is
-// shown anywhere on the site: the way to Kotako from here is its account on X.
+// Where Kotako's code is, and the releases the changelog is made from.
 const OWNER = "0xkumapaw";
 const REPOSITORY = "kotako";
+const CODE = `https://github.com/${OWNER}/${REPOSITORY}`;
 const ACCOUNT = "https://x.com/kotakoworld";
 
 export default defineConfig({
@@ -154,12 +154,12 @@ export default defineConfig({
   description:
     "Kotako is a little octopus that lives on a reef and decides what to do next. Come and watch.",
 
-  // The foot of each docs page. It has no link to the repository: the way
-  // to Kotako from here is its account on X.
+  // The foot of each docs page, with the ways to Kotako's code and to its
+  // account on X.
   footer: {
     copyright: `© ${new Date().getFullYear()} Kotako. MIT licensed.`,
     links: [{ href: "/", label: "The reef" }],
-    socials: { x: ACCOUNT },
+    socials: { github: CODE, x: ACCOUNT },
   },
 
   integrations: [

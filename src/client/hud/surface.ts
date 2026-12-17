@@ -24,7 +24,7 @@ export const FOCUS =
 /**
  * One way to a page, in the row along the foot of the screen. On anything
  * wider than a phone it is the page's name, and on a phone, which has no
- * room for seven names, its picture. The one whose page is open stays
+ * room for so many names, its picture. The one whose page is open stays
  * marked, which the stylesheet does.
  */
 export const SLOT = `slot group/link flex h-10 min-w-0 flex-1 items-center justify-center text-foam sm:h-9 sm:flex-none sm:px-3.5 ${FOCUS}`;
