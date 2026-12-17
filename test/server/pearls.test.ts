@@ -113,6 +113,28 @@ describe("where a day's pearls are hidden", () => {
 
     expect(new Set(days.map((pearls) => pearls[0]?.x)).size).toBe(60);
   });
+
+  it("goes round every place before one is come back to, as often as there may be pearls", () => {
+    const places = Object.keys(PLACES).length;
+
+    // With chance standing still, each pearl lies the same way off its place.
+    const spots = hidePearls(PEARLS_MOST, DAY, () => 0.5).map(
+      ({ x, y }) => `${x},${y}`
+    );
+
+    const rounds = [0, 1, 2].map(
+      (round) => new Set(spots.slice(round * places, (round + 1) * places)).size
+    );
+
+    expect(spots).toHaveLength(PEARLS_MOST);
+    expect(rounds).toStrictEqual([places, places, places]);
+    expect(new Set(spots).size).toBe(places);
+    expect(hidePearls(10, DAY, chanceFrom(3))).toHaveLength(10);
+    expect(readPearlSettings("0.05", "10")).toStrictEqual({
+      aDay: 10,
+      sol: 0.05,
+    });
+  });
 });
 
 describe("coming up to a pearl", () => {

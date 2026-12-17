@@ -313,7 +313,7 @@ Made with fal from Kotako's own model and real pictures of the reef, so that the
 >
 > hold $KOTAKO and your wallet is your fish
 >
-> pearls: 5 hidden a day, 0.02 SOL each. hold 1k for 7 days to hunt, counting from your first sign in
+> pearls: 10 hidden a day, 0.05 SOL each. hold 1k for 7 days to hunt, counting from your first sign in
 >
 > kotako.world
 

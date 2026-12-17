@@ -47,8 +47,11 @@ export interface PearlSettings {
   aDay: number;
 }
 
-/** The most pearls there may be in a day: each has a place of its own. */
-export const PEARLS_MOST = PLACE_IDS.length;
+/** How many times in a day pearls may go round all the places of the reef. */
+const ROUNDS_MOST = 3;
+
+/** The most pearls there may be in a day. */
+export const PEARLS_MOST = PLACE_IDS.length * ROUNDS_MOST;
 
 /**
  * The settings for pearls, or null on a reef with no hunt: one where either
@@ -92,7 +95,8 @@ const shuffled = (chance: Chance): PlaceId[] =>
 /**
  * Hides a day's pearls. The day is shared out evenly between them, and each
  * is let go at some moment of its own share, so that whoever is up when the
- * day begins does not have them all. No two are about the same place.
+ * day begins does not have them all. They go round every place of the reef
+ * before one is come back to, and each time round is in an order of its own.
  *
  * Chance is handed in, as it has to be chance nobody can work out: the
  * world's own comes from its seed, which every viewer is sent.
@@ -104,7 +108,8 @@ export const hidePearls = (
 ): Hidden[] => {
   const share = REAL_DAY_MS / aDay;
 
-  return shuffled(chance)
+  return Array.from({ length: ROUNDS_MOST }, () => shuffled(chance))
+    .flat()
     .slice(0, aDay)
     .map((id, index) => {
       const round = chance() * Math.PI * 2;
