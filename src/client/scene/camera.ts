@@ -150,7 +150,7 @@ const LOOKS_AT = 6;
 const EYES_CLEAR = 0.35;
 
 /** How high the camera looks down from, close in and far out. */
-const TILT_NEAR = 6 * DEGREES;
+export const TILT_NEAR = 6 * DEGREES;
 const TILT_FAR = 50 * DEGREES;
 
 /** How far a visitor can tip it either way from there. */
@@ -158,7 +158,7 @@ const TILT_DOWN = -4 * DEGREES;
 const TILT_UP = 40 * DEGREES;
 
 /** How far above the ground Kotako is looked at, in metres. */
-const EYE_LEVEL = 0.52;
+export const EYE_LEVEL = 0.52;
 
 /**
  * How far ahead of Kotako the camera looks, as a share of how far back it

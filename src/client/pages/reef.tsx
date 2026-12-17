@@ -49,6 +49,8 @@ import { shownOf, useThought } from "../hud/use-thought.ts";
 import { Welcome, useWelcome } from "../hud/welcome.tsx";
 import { RESIDENT_NAMES, Who } from "../hud/who.tsx";
 import type { PearlWord, You } from "../live/fish-messages.ts";
+import { nameLookedAt, placeLookedAt } from "../live/looked-at.ts";
+import type { LookedAt } from "../live/looked-at.ts";
 import type { Holding } from "../live/use-holder.ts";
 import { useKotako } from "../live/use-kotako.ts";
 import { useNow } from "../live/use-now.ts";
@@ -358,49 +360,43 @@ interface WorldProps {
   ask: (ask: FishAsk) => void;
   /** Swimming as the fish a wallet's coins make of this viewer. */
   holding: Holding;
-  /** The room a visitor is looking round, or null to follow Kotako. */
-  room: Room | null;
+  /** What a visitor has gone to look at, or null to follow Kotako. */
+  looked: LookedAt | null;
   /** Opens a thing set out in the picture on the gallery's page. */
   onPiece: (id: number) => void;
-  /** Leaves the room and goes back to following Kotako. */
+  /** Leaves it and goes back to following Kotako. */
   onReturn: () => void;
 }
 
-/** The names of the rooms a visitor can look round. */
-const ROOM_NAMES: Readonly<Record<Room, string>> = {
-  den: "The Den",
-  wreck: "The Wreck",
-};
-
 /** What hangs in the water over the head of whoever is followed, if anything. */
 const overheadOf = (
-  room: Room | null,
+  looked: LookedAt | null,
   { said, thought }: { said: Shown | null; thought: Shown | null },
   sung: boolean
 ): React.ReactNode => {
-  // Looking round a room, the camera is not on whoever is speaking.
-  if (room !== null || (thought === null && said === null)) {
+  // Gone to look at something, the camera is not on whoever is speaking.
+  if (looked !== null || (thought === null && said === null)) {
     return null;
   }
 
   return <Overhead said={said} sung={sung} thought={thought} />;
 };
 
-interface BackFromRoomProps {
-  room: Room | null;
+interface BackProps {
+  looked: LookedAt | null;
   onReturn: () => void;
 }
 
-/** The key that leaves a room and follows Kotako again, while in one. */
-const BackFromRoom = ({ room, onReturn }: BackFromRoomProps) =>
-  room === null ? null : (
+/** The key that leaves what was gone to and follows Kotako again. */
+const BackToKotako = ({ looked, onReturn }: BackProps) =>
+  looked === null ? null : (
     <div className="pointer-events-none fixed inset-x-0 top-[calc(var(--edge-top)+--spacing(12.5))] z-10 flex justify-center px-(--edge-left) sm:top-(--edge-top)">
       <button
         className={`${NOTICE} ${FOCUS} pointer-events-auto`}
         onClick={onReturn}
         type="button"
       >
-        <span className="font-bold">{ROOM_NAMES[room]}</span>
+        <span className="font-bold">{nameLookedAt(looked)}</span>
         <span aria-hidden="true"> · </span>Back to Kotako
       </button>
     </div>
@@ -506,13 +502,14 @@ const World = ({
   you,
   ask,
   holding,
-  room,
+  looked,
   onPiece,
   onReturn,
 }: WorldProps) => {
   const now = useNow(getNow, REFRESH_MS);
   const { creature } = advanceCreature(state.creature, now, state.seed);
   const planted = usePlants(state.planted);
+  const lookedPlace = looked === null ? null : placeLookedAt(looked);
 
   const kotakoLines = useKotakoLines(state, creature);
   const calfLines = useCalfLines(state.calf);
@@ -543,23 +540,23 @@ const World = ({
       <div className="fixed inset-0">
         <Suspense fallback={<div className="bg-sea size-full" />}>
           <IslandScene
-            activePlace={room ?? placeOf(creature.activity).id}
+            activePlace={lookedPlace ?? placeOf(creature.activity).id}
             covered={covered}
             getNow={getNow}
             follows={who}
             onPiece={onPiece}
-            overhead={overheadOf(room, lines, calf !== null)}
+            overhead={overheadOf(looked, lines, calf !== null)}
             onTap={onTap}
             planted={planted}
-            room={room}
+            looked={looked}
             state={state}
             visitors={visitors}
             whole
           />
         </Suspense>
       </div>
-      <BackFromRoom onReturn={onReturn} room={room} />
-      {bare || room !== null ? null : (
+      <BackToKotako looked={looked} onReturn={onReturn} />
+      {bare || looked !== null ? null : (
         <Card
           carded={
             calf === null
@@ -726,8 +723,8 @@ export const Reef = ({ opened }: IslandProps) => {
   const [panel, show] = usePanel(opened);
   const [asked, setAsked] = useState<Resident>("kotako");
   const follows = followedOn(state, asked);
-  // A room a visitor is looking round, and a thing chosen in the picture.
-  const [room, setRoom] = useState<Room | null>(null);
+  // What a visitor has gone to look at, and a thing chosen in the picture.
+  const [looked, setLooked] = useState<LookedAt | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
 
   // Opening a panel and shutting one each make their own little pop.
@@ -738,6 +735,15 @@ export const Reef = ({ opened }: IslandProps) => {
       show(next);
     },
     [show]
+  );
+
+  // Gone to look at something, the page that showed the way is put away.
+  const look = useCallback(
+    (next: LookedAt): void => {
+      setLooked(next);
+      open(null);
+    },
+    [open]
   );
 
   const beside = useBeside();
@@ -753,7 +759,7 @@ export const Reef = ({ opened }: IslandProps) => {
 
   // A narrow screen has no note for a first visit: there it covered Kotako,
   // whom the visitor had come to see.
-  const noted = unmet && beside && panel === null && !bare && room === null;
+  const noted = unmet && beside && panel === null && !bare && looked === null;
 
   useTitle(panel === null ? null : TITLES[panel]);
 
@@ -799,10 +805,10 @@ export const Reef = ({ opened }: IslandProps) => {
             setSelected(id);
           }}
           onReturn={() => {
-            setRoom(null);
+            setLooked(null);
           }}
           reading={panel !== null}
-          room={room}
+          looked={looked}
           state={state}
           visitors={visitors}
           you={you}
@@ -867,10 +873,8 @@ export const Reef = ({ opened }: IslandProps) => {
           <Boundary key={panel}>
             <PanelPage
               coin={state?.coin ?? null}
-              onVisit={(visit) => {
-                setRoom(visit);
-                open(null);
-              }}
+              onLook={look}
+              onVisit={look}
               panel={panel}
               selected={selected}
               who={follows}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
+import { namePlant } from "../../../src/client/live/looked-at.ts";
 import {
   Treasure,
   countBurns,
@@ -7,7 +8,9 @@ import {
   dayOf,
   percentOf,
 } from "../../../src/client/panels/treasure.tsx";
+import type { TreasureProps } from "../../../src/client/panels/treasure.tsx";
 import type { PlantsPage, ShellsPage } from "../../../src/world/pages.ts";
+import type { PlantOnReef } from "../../../src/world/plants.ts";
 import type { CoinOnReef } from "../../../src/world/viewer.ts";
 import { named, wordsOf } from "../hud/on-the-page.ts";
 import { asked, draw, press, settle, withPage } from "../page.ts";
@@ -371,8 +374,10 @@ const PLANTED: PlantsPage = {
   burned: 10_000,
   burns: [
     {
+      bed: 0,
       coins: 10_000,
       day: NINTH,
+      id: 1,
       kind: "coral",
       signature: "4mQ9ZzY8mN3kLp2WvXc7RtB6dFgJ4sA9",
     },
@@ -381,9 +386,12 @@ const PLANTED: PlantsPage = {
 };
 
 /** Opens the page on a reef with these plants. */
-const plantsOn = async (page: PlantsPage): Promise<HTMLElement> => {
+const plantsOn = async (
+  page: PlantsPage,
+  onLook?: TreasureProps["onLook"]
+): Promise<HTMLElement> => {
   keep(new Map([["/api/plants", page]]));
-  const within = await draw(<Treasure coin={READ} />);
+  const within = await draw(<Treasure coin={READ} onLook={onLook} />);
   await settle();
 
   return within;
@@ -413,11 +421,24 @@ describe("planting the reef", () => {
       "1 thing planted, for 10,000 coins burned.",
     ]);
     expect(wordsOf(plants, "li")).toStrictEqual([
-      "9 Dec 20264mQ9ZzY8…a coral, 10,000",
+      `9 Dec 20264mQ9ZzY8…10,000${namePlant({ bed: 0, kind: "coral" })}`,
     ]);
     expect(link.getAttribute("href")).toBe(
       "https://solscan.io/tx/4mQ9ZzY8mN3kLp2WvXc7RtB6dFgJ4sA9"
     );
+  });
+
+  it("has the way to go and look at each, from beside the reef", async () => {
+    const gone: PlantOnReef[] = [];
+
+    const within = await plantsOn(PLANTED, (plant) => {
+      gone.push(plant);
+    });
+
+    const what = namePlant({ bed: 0, kind: "coral" });
+    await press(named(within, `Go and look at ${what}`));
+
+    expect(gone).toMatchObject([{ bed: 0, id: 1, kind: "coral" }]);
   });
 
   it("is not there where nothing can be planted and nothing has been", async () => {

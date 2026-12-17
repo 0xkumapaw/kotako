@@ -1017,18 +1017,46 @@ describe("looking round a room", () => {
     expect(history.length).toBe(before);
   });
 
+  it("goes to look at something planted from the treasure, and back to Kotako", async () => {
+    const plant = { bed: 26, id: 1, kind: "arch" };
+
+    const burn = { ...plant, coins: 1_000_000, day: 0, signature: "a-burn" };
+
+    serve(() =>
+      Response.json({
+        burned: 1_000_000,
+        burns: [burn],
+        left: {},
+        open: false,
+        plants: [plant],
+      })
+    );
+    await visit({ ...world, coin: COIN, planted: 1 }, "treasure");
+    await settle();
+    await press(find("button", "Go and look"));
+    const looked = scene();
+    await press(
+      find("button", "A rock arch, near the Drop-off · Back to Kotako")
+    );
+
+    expect(looked.looked).toMatchObject(plant);
+    expect(looked.activePlace).toBe("dropoff");
+    expect(seek(PAGE)).toBeNull();
+    expect(scene().looked).toBeNull();
+  });
+
   it("goes round the Den from the gallery, with Kotako's card put away, and back to Kotako", async () => {
     await visit(world, "gallery");
     await press(find("button", "Look round the Den"));
 
-    expect(scene().room).toBe("den");
+    expect(scene().looked).toBe("den");
     expect(scene().activePlace).toBe("den");
     expect(scene().overhead).toBeNull();
     expect(seek(PAGE)).toBeNull();
     expect(seek('section[aria-label="How Kotako is"]')).toBeNull();
     await press(find("button", "The Den · Back to Kotako"));
 
-    expect(scene().room).toBeNull();
+    expect(scene().looked).toBeNull();
     expect(seek("button", "The Den · Back to Kotako")).toBeNull();
     expect(seek('section[aria-label="How Kotako is"]')).not.toBeNull();
   });

@@ -278,11 +278,10 @@ export interface ShellsPage {
   sol: number;
 }
 
-/** One burn that planted something, as anyone may see it. */
-export interface Burn {
+/** One burn, with what it planted, as anyone may see it. */
+export interface Burn extends PlantOnReef {
   /** The name it goes by on Solana, which is the way to look it up. */
   signature: string;
-  kind: PlantKind;
   /** How many coins were burned. */
   coins: number;
   /** The midnight, UTC, that its day began at, in real time. */

@@ -27,6 +27,8 @@ import type { PlantOnReef } from "../../world/plants.ts";
 import type { ViewerState } from "../../world/viewer.ts";
 import type { Weather } from "../../world/weather.ts";
 import type { Year } from "../../world/year.ts";
+import { isRoom } from "../live/looked-at.ts";
+import type { LookedAt } from "../live/looked-at.ts";
 import { createAdrift } from "./adrift.ts";
 import { createAnimals } from "./animals.ts";
 import {
@@ -38,6 +40,8 @@ import {
   sideBehind,
   sideFacing,
   sideOver,
+  EYE_LEVEL,
+  TILT_NEAR,
 } from "./camera.ts";
 import type { Framing, Rig, Subject } from "./camera.ts";
 import { createCaustics } from "./caustics.ts";
@@ -51,6 +55,7 @@ import { TIDE_REACH, createGround } from "./ground.ts";
 import type { Ear } from "./hearing.ts";
 import { METRES_PER_UNIT, toGround, toMap } from "./island.ts";
 import { createForm, toGeometry } from "./kit.ts";
+import type { Vec } from "./kit.ts";
 import { createKotako } from "./kotako.ts";
 import { SHED, TARP, hauntWatchedFrom } from "./layout.ts";
 import { createLife } from "./life.ts";
@@ -61,7 +66,7 @@ import { LAMP_GLASS } from "./palette.ts";
 import type { Rgb } from "./palette.ts";
 import { createPicture } from "./picture.ts";
 import type { Moment } from "./picture.ts";
-import { buildPlanted } from "./planted.ts";
+import { PLANT_TILT, buildPlanted, viewOfPlant } from "./planted.ts";
 import { QUALITIES } from "./quality.ts";
 import type { Tier } from "./quality.ts";
 import { clearingsFor } from "./rovers.ts";
@@ -109,8 +114,8 @@ export interface View {
   home: ViewerState["home"];
   /** What shows of the things on top in the chest. */
   chest: ViewerState["chest"];
-  /** The room a visitor is looking round, or null to follow Kotako. */
-  room: Room | null;
+  /** The room or the plant a visitor is looking at, or null to follow Kotako. */
+  looked: LookedAt | null;
   /** How high the tide is, from -1 at the lowest there is to 1 at the highest. */
   tide: number;
   /** The moon as it is tonight. */
@@ -338,7 +343,7 @@ export const createStage = (
   const camera = new PerspectiveCamera(fieldFor(1), 1, 0.3, 6000);
   let rig = createRig();
   // The room a visitor is looking round, as it was last framed.
-  let visiting: Room | null = null;
+  let visiting: LookedAt | null = null;
 
   const ground = createGround();
   // No cloud is drawn from down here. They are kept for the shade they
@@ -681,30 +686,19 @@ export const createStage = (
    * side even on a phone. A fresh rig is started for it, so that a look
    * round never moves the camera that follows Kotako.
    */
-  const roomOf = (view: View): Subject | null => {
-    if (visiting !== view.room) {
-      visiting = view.room;
+  const roomOf = (visited: Room, isNew: boolean): Subject => {
+    const roof = visited === "den" ? TARP : SHED;
 
-      if (visiting === null) {
-        rig = createRig();
-      } else {
-        const roof = visiting === "den" ? TARP : SHED;
-        const span = roof.width * METRES_PER_UNIT + ROOM_MARGIN;
+    if (isNew) {
+      const span = roof.width * METRES_PER_UNIT + ROOM_MARGIN;
 
-        const across =
-          2 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
+      const across = 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.aspect;
 
-        const distance = (roof.depth * METRES_PER_UNIT) / 2 + span / across;
-        rig = createRig(clamp(distance, span * ROOM_NEAREST, ROOM_FURTHEST));
-        rig.hold();
-      }
+      const distance = (roof.depth * METRES_PER_UNIT) / 2 + span / across;
+      rig = createRig(clamp(distance, span * ROOM_NEAREST, ROOM_FURTHEST));
+      rig.hold();
     }
 
-    if (visiting === null) {
-      return null;
-    }
-
-    const roof = visiting === "den" ? TARP : SHED;
     const centre = toGround(roof.at);
 
     return {
@@ -715,6 +709,59 @@ export const createStage = (
     };
   };
 
+  /** Whether nothing that stands on the reef is between two points. */
+  const isClear = (from: Vec, to: Vec): boolean => {
+    along.set(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+    tapped.far = along.length();
+    tapped.set(middle.set(...from), along.normalize());
+    const before = tapped.intersectObjects([terrain, things, growth, planted]);
+    tapped.far = Number.POSITIVE_INFINITY;
+
+    return before.length === 0;
+  };
+
+  // How something planted is looked at, which is settled as it is gone to.
+  let shown: Subject | null = null;
+
+  /** Something a holder planted, from a side nothing stands in the way of. */
+  const showPlant = (plant: PlantOnReef): void => {
+    const seenFrom = viewOfPlant(ground, plant, isClear);
+    shown = null;
+
+    if (seenFrom !== null) {
+      const [x, y, z] = seenFrom.at;
+      shown = { side: seenFrom.side, x, y: y - EYE_LEVEL, z };
+      rig = createRig(seenFrom.back);
+      rig.swing(0, PLANT_TILT - TILT_NEAR);
+      rig.hold();
+    }
+  };
+
+  /** What a visitor has gone to look at, if they have. */
+  const lookedAt = ({ looked }: View): Subject | null => {
+    const isNew = visiting !== looked;
+    visiting = looked;
+
+    if (isNew) {
+      shown = null;
+      rig = createRig();
+    }
+
+    if (looked === null) {
+      return null;
+    }
+
+    if (isRoom(looked)) {
+      return roomOf(looked, isNew);
+    }
+
+    if (isNew) {
+      showPlant(looked);
+    }
+
+    return shown;
+  };
+
   const frame = (
     view: View,
     elapsed: number,
@@ -722,7 +769,7 @@ export const createStage = (
     about: readonly Whale[]
   ): void => {
     const framed = rig.frame(
-      roomOf(view) ?? subjectOf(view, ridden),
+      lookedAt(view) ?? subjectOf(view, ridden),
       elapsed,
       ground.heightAt,
       view.tide * TIDE_REACH

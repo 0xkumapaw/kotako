@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { Resident } from "../../world/pages.ts";
+import type { PlantOnReef } from "../../world/plants.ts";
 import type { CoinOnReef } from "../../world/viewer.ts";
 
 /**
@@ -14,6 +15,8 @@ export interface PageProps {
   coin: CoinOnReef | null;
   /** Whom the reef is following: Kotako, or the whale's calf. */
   who: Resident;
+  /** Where the page is beside the reef: goes to look at something planted. */
+  onLook?: (plant: PlantOnReef) => void;
 }
 
 /** The size of the words down a page. */

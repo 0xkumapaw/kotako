@@ -1,3 +1,4 @@
+import { Eye } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -21,6 +22,7 @@ import {
 import { BURNS, PLANT_KINDS, PLANT_NAMES } from "../../world/plants.ts";
 import type { CoinOnReef, CoinPearls } from "../../world/viewer.ts";
 import { describeSol, shellAddress } from "../gifts/words.ts";
+import { namePlant, placeOfPlant } from "../live/looked-at.ts";
 import { usePage } from "../live/use-page.ts";
 import { Note } from "../shell.tsx";
 import { SIDE, SWITCH } from "./diary.tsx";
@@ -207,37 +209,55 @@ export const countBurns = ({ burned, burns, plants }: PlantsPage): string => {
     : all;
 };
 
-interface BurnedProps {
+interface BurnedProps extends Pick<PageProps, "onLook"> {
   burn: Burn;
 }
 
-/** One burn: its day, the way to look it up, and what it planted. */
-const Burned = ({ burn: { coins, day, kind, signature } }: BurnedProps) => {
+/**
+ * One burn: its day, the way to look it up and how much it was, and under
+ * them what it planted and where, with the way to go and look at it.
+ */
+const Burned = ({ burn, onLook }: BurnedProps) => {
+  const { coins, day, signature } = burn;
   const name = `${signature.slice(0, NAME_SHOWN)}…`;
+  const what = namePlant(burn);
 
   return (
-    <li className="border-ink/10 grid grid-cols-[auto_1fr_auto] items-baseline gap-3 border-b py-0.5 last:border-b-0">
-      <time
-        className="text-ink/70 tabular-nums"
-        dateTime={new Date(day).toISOString().slice(0, 10)}
-      >
-        {dayOf(day)}
-      </time>
-      <a
-        aria-label={`The burn ${name} on Solscan, in a new tab`}
-        className="text-coral font-mono text-[0.8125rem]/6 font-bold underline decoration-2 underline-offset-2"
-        href={shellAddress(signature)}
-        rel="noopener noreferrer"
-        target="_blank"
-      >
-        {name}
-      </a>
-      <span className="font-bold tabular-nums">
-        <span className="text-ink/70 font-normal">
-          a {PLANT_NAMES[kind][0]},{" "}
-        </span>
-        {WHOLE.format(coins)}
-      </span>
+    <li className="border-ink/10 flex flex-col gap-0.5 border-b py-1.5 last:border-b-0">
+      <div className="grid grid-cols-[auto_1fr_auto] items-baseline gap-3">
+        <time
+          className="text-ink/70 tabular-nums"
+          dateTime={new Date(day).toISOString().slice(0, 10)}
+        >
+          {dayOf(day)}
+        </time>
+        <a
+          aria-label={`The burn ${name} on Solscan, in a new tab`}
+          className="text-coral font-mono text-[0.8125rem]/6 font-bold underline decoration-2 underline-offset-2"
+          href={shellAddress(signature)}
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          {name}
+        </a>
+        <span className="font-bold tabular-nums">{WHOLE.format(coins)}</span>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <span>{what}</span>
+        {onLook === undefined || placeOfPlant(burn) === null ? null : (
+          <button
+            aria-label={`Go and look at ${what}`}
+            className="text-forest border-forest/25 hover:bg-forest/10 focus-visible:outline-forest flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-bold sm:min-h-8"
+            onClick={() => {
+              onLook(burn);
+            }}
+            type="button"
+          >
+            <Eye aria-hidden="true" size={14} />
+            Go and look
+          </button>
+        )}
+      </div>
     </li>
   );
 };
@@ -247,7 +267,7 @@ const Burned = ({ burn: { coins, day, kind, signature } }: BurnedProps) => {
  * what each takes, how to, and every burn so far. It is not there on a reef
  * where nothing can be planted and nothing has been.
  */
-const Plants = () => {
+const Plants = ({ onLook }: Pick<PageProps, "onLook">) => {
   const loaded = usePage<PlantsPage>("/api/plants", LEDGER_MS);
 
   if (
@@ -301,7 +321,7 @@ const Plants = () => {
           <p className={`${SMALL} text-ink/85`}>{countBurns(loaded.data)}</p>
           <ol className={`${SMALL} text-ink flex flex-col`}>
             {burns.map((burn) => (
-              <Burned burn={burn} key={burn.signature} />
+              <Burned burn={burn} key={burn.signature} onLook={onLook} />
             ))}
           </ol>
         </>
@@ -477,7 +497,7 @@ const Shells = ({ shell, treasury }: ShellsProps) => (
 );
 
 /** What there is to say of the coin, but for who holds it. */
-const About = ({ coin }: HeldProps) => (
+const About = ({ coin, onLook }: HeldProps & Pick<PageProps, "onLook">) => (
   <>
     <section aria-labelledby="coin" className="flex flex-col gap-1.5">
       <Heading id="coin">The coin</Heading>
@@ -489,7 +509,7 @@ const About = ({ coin }: HeldProps) => (
     </section>
     <Treasury coin={coin} />
     <Swimming />
-    <Plants />
+    <Plants onLook={onLook} />
     {coin.pearls ? <Hunt pearls={coin.pearls} /> : null}
     {coin.shell === null ? null : (
       <Shells
@@ -500,7 +520,7 @@ const About = ({ coin }: HeldProps) => (
   </>
 );
 
-export type TreasureProps = Pick<PageProps, "coin">;
+export type TreasureProps = Pick<PageProps, "coin" | "onLook">;
 
 /**
  * The page on Kotako's coin, in two sides. The first is its address, the
@@ -509,7 +529,7 @@ export type TreasureProps = Pick<PageProps, "coin">;
  * it. All of it is what anyone may read on Solana, and the page only shows
  * it: nothing on it buys, sells or sends anything.
  */
-export const Treasure = ({ coin }: TreasureProps) => {
+export const Treasure = ({ coin, onLook }: TreasureProps) => {
   const [side, setSide] = useState<Side>("The coin");
 
   if (coin === null) {
@@ -524,7 +544,11 @@ export const Treasure = ({ coin }: TreasureProps) => {
         it here.
       </Intro>
       <Sides onSide={setSide} side={side} />
-      {side === "Holders" ? <Holders coin={coin} /> : <About coin={coin} />}
+      {side === "Holders" ? (
+        <Holders coin={coin} />
+      ) : (
+        <About coin={coin} onLook={onLook} />
+      )}
       <Rule />
       <p className={`${SMALL} text-ink/70`}>
         Kotako is told none of this, and will never say what the coin is worth.

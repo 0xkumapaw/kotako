@@ -5,7 +5,6 @@ import { hourOfDay } from "../../world/clock.ts";
 import { advanceCreature } from "../../world/creature.ts";
 import { moodOf } from "../../world/feelings.ts";
 import { AT_SPOT } from "../../world/home.ts";
-import type { Room } from "../../world/home.ts";
 import type { PlaceId, Point } from "../../world/map.ts";
 import { PLACES, PLACE_IDS } from "../../world/map.ts";
 import { moonAt } from "../../world/moon.ts";
@@ -16,6 +15,7 @@ import type { ViewerState } from "../../world/viewer.ts";
 import { weatherAt } from "../../world/weather.ts";
 import type { Weather } from "../../world/weather.ts";
 import { monthAt, yearOf } from "../../world/year.ts";
+import type { LookedAt } from "../live/looked-at.ts";
 import { hear } from "../sound/sound.ts";
 import type { FaceName } from "./face.ts";
 import { ferryAt } from "./ferry.ts";
@@ -117,8 +117,8 @@ interface IslandSceneProps {
   follows?: Resident;
   /** Told of a tap on the picture, and what it was on, for a visitor who is a fish. */
   onTap?: ((picked: Picked) => void) | null;
-  /** The room a visitor is looking round, the Den or the Wreck, if any. */
-  room?: Room | null;
+  /** What a visitor has gone to look at in Kotako's place, if anything. */
+  looked?: LookedAt | null;
   /** Told of a tap on something Kotako has set out, by its id. */
   onPiece?: (id: number) => void;
 }
@@ -462,7 +462,7 @@ export const IslandScene = ({
   planted,
   follows,
   onTap,
-  room: visit = null,
+  looked: visit = null,
   onPiece,
 }: IslandSceneProps) => {
   const [tier, setTier] = useState<Tier>(() => asked ?? startingTier());
@@ -637,7 +637,7 @@ export const IslandScene = ({
           chest: latest.current.chest,
           display: latest.current.display,
           home: latest.current.home,
-          room: looking.current,
+          looked: looking.current,
           ...seaSky,
           hour,
           kotako,

@@ -16,13 +16,18 @@ import {
   reachIn,
   toGround,
 } from "../../../src/client/scene/island.ts";
+import type { Vec } from "../../../src/client/scene/kit.ts";
 import {
   CAFE,
   SHED,
   clearOf,
   outsideHaunts,
 } from "../../../src/client/scene/layout.ts";
-import { buildPlanted, plantForm } from "../../../src/client/scene/planted.ts";
+import {
+  buildPlanted,
+  plantForm,
+  viewOfPlant,
+} from "../../../src/client/scene/planted.ts";
 import { buildScenery } from "../../../src/client/scene/scenery.ts";
 import { offSight, offWays } from "../../../src/client/scene/sight.ts";
 import { clearOfThings } from "../../../src/client/scene/things.ts";
@@ -218,5 +223,53 @@ describe("what is planted", () => {
       buildPlanted(ground, [...plants, { bed: 9999, id: 3, kind: "clam" }])
         .positions
     ).toHaveLength(form.positions.length);
+  });
+});
+
+describe("going to look at something planted", () => {
+  const ARCH = { bed: 26, id: 1, kind: "arch" } as const;
+
+  it("is from where nothing is in the way, the best side first", () => {
+    const tried: Vec[] = [];
+
+    const open = viewOfPlant(ground, ARCH, () => true);
+
+    const third = viewOfPlant(ground, ARCH, (from) => {
+      tried.push(from);
+
+      return tried.length === 3;
+    });
+
+    const { x, z } = toGround(bedAt("arch", 26) ?? { x: 0, y: 0 });
+
+    expect(open?.at[0]).toBe(x);
+    expect(open?.at[2]).toBe(z);
+    expect(open?.at[1]).toBeGreaterThan(ground.heightAt(x, z));
+    // The first two are its front, and the third is round at its back.
+    expect((third?.side ?? 0) - (open?.side ?? 0)).toBeCloseTo(Math.PI);
+  });
+
+  it("is from its front where something is in the way of every side", () => {
+    const open = viewOfPlant(ground, ARCH, () => true);
+    const shut = viewOfPlant(ground, ARCH, () => false);
+
+    expect((open?.side ?? 0) - (shut?.side ?? 0)).toBeCloseTo(0.3);
+  });
+
+  it("is never from inside a hill", () => {
+    const hill = { heightAt: (x: number) => (x > 0 ? 40 : 0) };
+    const asked: Vec[] = [];
+
+    viewOfPlant(hill, ARCH, (from) => {
+      asked.push(from);
+
+      return false;
+    });
+
+    expect(asked.every(([x, y]) => y > hill.heightAt(x))).toBeTruthy();
+  });
+
+  it("is nothing where there is no such bed", () => {
+    expect(viewOfPlant(ground, { ...ARCH, bed: 9999 }, () => true)).toBeNull();
   });
 });

@@ -128,7 +128,9 @@ export const tellFull = (kind: PlantKind): string =>
 // A type alias, not an interface, so it fits the row type SQLite expects.
 // oxlint-disable-next-line typescript/consistent-type-definitions
 export type BurnRow = {
+  id: number;
   kind: PlantKind;
+  bed: number;
   signature: string;
   coins: number;
   real_at: number;
@@ -136,13 +138,17 @@ export type BurnRow = {
 
 /** A burn as anyone may read of it: by its day, and not the hour. */
 export const burnSeen = ({
+  bed,
   coins,
+  id,
   kind,
   real_at: at,
   signature,
 }: BurnRow): PlantsPage["burns"][number] => ({
+  bed,
   coins,
   day: spendingDayStart(at),
+  id,
   kind,
   signature,
 });

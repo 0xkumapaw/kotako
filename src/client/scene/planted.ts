@@ -5,7 +5,7 @@ import { anemone } from "./anemones.ts";
 import type { Ground } from "./ground.ts";
 import { toGround } from "./island.ts";
 import { add, blob, createForm, placedAt } from "./kit.ts";
-import type { Form } from "./kit.ts";
+import type { Form, Vec } from "./kit.ts";
 import { TAU } from "./maths.ts";
 import {
   CORAL_ORANGE,
@@ -140,6 +140,9 @@ const MAKES: Readonly<Record<PlantKind, (seed: number) => Form>> = {
 export const plantForm = ({ id, kind }: PlantOnReef): Form =>
   MAKES[kind](9000 + id);
 
+/** How far something planted is turned about the upright, by its number. */
+const turnOf = (id: number): number => hashUnit(id, 603) * TAU;
+
 /** Everything planted, each set down in its bed, as one form. */
 export const buildPlanted = (
   ground: Pick<Ground, "heightAt">,
@@ -153,10 +156,111 @@ export const buildPlanted = (
     // A page left open may be sent a bed that was added after it was built.
     if (bed !== null) {
       const { x, z } = toGround(bed);
-      const turn = hashUnit(plant.id, 603) * TAU;
-      add(form, plantForm(plant), placedAt(x, ground.heightAt(x, z), z, turn));
+      const height = ground.heightAt(x, z);
+      add(form, plantForm(plant), placedAt(x, height, z, turnOf(plant.id)));
     }
   }
 
   return form;
+};
+
+/** How far back the camera stands to look at each kind, in metres. */
+const BACK: Readonly<Record<PlantKind, number>> = {
+  anemone: 6,
+  arch: 14,
+  clam: 6,
+  coral: 6.5,
+};
+
+/** How far over its foot the camera looks at each kind, in metres. */
+const MIDDLE: Readonly<Record<PlantKind, number>> = {
+  anemone: 0.7,
+  arch: 1.6,
+  clam: 0.5,
+  coral: 0.8,
+};
+
+/** How far round from a plant itself is never in its own way, in metres. */
+const ROUND_IT: Readonly<Record<PlantKind, number>> = {
+  anemone: 1.4,
+  arch: 3.3,
+  clam: 1.4,
+  coral: 1.4,
+};
+
+/** How far down the camera looks on something planted, over what is round it. */
+export const PLANT_TILT = Math.PI / 10;
+
+/** How far over the ground the camera has to have room to stand, in metres. */
+const OVER_GROUND = 0.5;
+
+/**
+ * The ways round to stand, from the best: a little to one side of its front
+ * or its back, then further round. An arch is seen through from each of the
+ * first, and end on from none.
+ */
+const ROUND: readonly number[] = [
+  0.3,
+  -0.3,
+  Math.PI + 0.3,
+  Math.PI - 0.3,
+  0.9,
+  -0.9,
+  Math.PI + 0.9,
+  Math.PI - 0.9,
+];
+
+/** Where the camera stands to look at something planted. */
+export interface PlantView {
+  /** What it looks at, in metres. */
+  at: Vec;
+  /** Which side of it the camera stands on, as an angle on the map. */
+  side: number;
+  /** How far back it stands, in metres. */
+  back: number;
+}
+
+/**
+ * How to look at something planted: from the first way round that nothing
+ * stands in the way of, and from the best of them if something stands in the
+ * way of all. `isClear` says whether one point can be seen from another.
+ * Null where there is no such bed.
+ */
+export const viewOfPlant = (
+  ground: Pick<Ground, "heightAt">,
+  { bed, id, kind }: PlantOnReef,
+  isClear: (from: Vec, to: Vec) => boolean
+): PlantView | null => {
+  const spot = bedAt(kind, bed);
+
+  if (spot === null) {
+    return null;
+  }
+
+  const { x, z } = toGround(spot);
+  const at: Vec = [x, ground.heightAt(x, z) + MIDDLE[kind], z];
+  const back = BACK[kind];
+  // Its front is the way it was turned as it was set down in its bed.
+  const front = Math.PI / 2 - turnOf(id);
+
+  /** A point so far from it, towards where the camera would stand. */
+  const towards = (side: number, far: number): Vec => [
+    at[0] + Math.cos(PLANT_TILT) * Math.cos(side) * far,
+    at[1] + Math.sin(PLANT_TILT) * far,
+    at[2] + Math.cos(PLANT_TILT) * Math.sin(side) * far,
+  ];
+
+  const sides = ROUND.map((round) => front + round);
+
+  const clear = sides.find((side) => {
+    const from = towards(side, back);
+
+    // In the side of a hill there is nothing to be seen from.
+    return (
+      from[1] > ground.heightAt(from[0], from[2]) + OVER_GROUND &&
+      isClear(from, towards(side, ROUND_IT[kind]))
+    );
+  });
+
+  return { at, back, side: clear ?? front };
 };

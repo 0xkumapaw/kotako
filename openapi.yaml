@@ -447,7 +447,9 @@ paths:
                   clam: 80
                   arch: 40
                 burns:
-                  - signature: 2suyp15TUn7xbGfVjPmZ9VRvUeTo8FAKffjthhmpkjtjKfXZJcwdV9BFh33BrkmRvFND87MqvovUDcGxySjEn9U
+                  - id: 1
+                    bed: 14
+                    signature: 2suyp15TUn7xbGfVjPmZ9VRvUeTo8FAKffjthhmpkjtjKfXZJcwdV9BFh33BrkmRvFND87MqvovUDcGxySjEn9U
                     kind: coral
                     coins: 10000
                     day: 1796774400000
@@ -1377,8 +1379,14 @@ components:
     Burn:
       type: object
       description: One burn of the coin that planted something, once Solana had settled it for good.
-      required: [signature, kind, coins, day]
+      required: [id, kind, bed, signature, coins, day]
       properties:
+        id:
+          type: integer
+          description: The number of what it planted, as it is in `plants`.
+        bed:
+          type: integer
+          description: Which of the beds for its kind that is in, counting from 0.
         signature:
           type: string
           description: The name the burn goes by on Solana, which is the way to look it up.

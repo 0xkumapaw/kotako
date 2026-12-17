@@ -173,7 +173,7 @@ export const isPlanted = (sql: SqlStorage, signature: string): boolean =>
 /** Plants something, for good. */
 export const savePlant = (
   sql: SqlStorage,
-  plant: BurnRow & { bed: number }
+  plant: Omit<BurnRow, "id">
 ): void => {
   sql.exec(
     "INSERT INTO plants (kind, bed, signature, coins, real_at) VALUES (?, ?, ?, ?, ?)",
@@ -189,7 +189,7 @@ export const savePlant = (
 export const latestBurns = (sql: SqlStorage, most: number): BurnRow[] =>
   sql
     .exec<BurnRow>(
-      "SELECT kind, signature, coins, real_at FROM plants ORDER BY id DESC LIMIT ?",
+      "SELECT id, kind, bed, signature, coins, real_at FROM plants ORDER BY id DESC LIMIT ?",
       most
     )
     .toArray();

@@ -99,11 +99,20 @@ describe("what a burn plants", () => {
 
     expect(
       burnSeen({
+        bed: 3,
         coins: 10_000,
+        id: 1,
         kind: "coral",
         real_at: day + 5000,
         signature: "a-burn",
       })
-    ).toStrictEqual({ coins: 10_000, day, kind: "coral", signature: "a-burn" });
+    ).toStrictEqual({
+      bed: 3,
+      coins: 10_000,
+      day,
+      id: 1,
+      kind: "coral",
+      signature: "a-burn",
+    });
   });
 });
