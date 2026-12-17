@@ -112,7 +112,7 @@
     // how many are hidden in a day, up to eight. Pearls are sent from the
     // same wallet as shells, and count apart from them. With `PEARL_SOL`
     // empty there is no hunt, and nothing is hidden or sent.
-    "PEARL_SOL": "",
+    "PEARL_SOL": "0.02",
     "PEARLS_A_DAY": "5",
     // The post office Kotako writes to other creatures through, and the
     // domain Kotako is on its roster as. They do nothing until Kotako's key

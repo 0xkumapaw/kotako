@@ -307,13 +307,17 @@ Made with fal from Kotako's own model and real pictures of the reef, so that the
 
 **33.** `33-swim-your-own-fish.jpg`, a visitor's fish from behind at night, swimming up to Tako waving by a lantern. Made with fal (`fal-ai/nano-banana-pro/edit`) from a picture of the real reef at ten at night
 
-> keeper: you can swim around the reef yourself now 🐟
+> keeper: big reef update 🐟
 >
-> WASD on your keyboard, joystick on your phone. the camera rides behind your fish, or you can look through its eyes
+> swim it yourself now. WASD or joystick, up and down, right beside the whale
 >
-> go find tako. it's nicer at night
+> hold $KOTAKO and your wallet is your fish
+>
+> pearls: 5 hidden a day, 0.02 SOL each. hold 1k for 7 days to hunt, counting from your first sign in
 >
 > kotako.world
+
+Not to be posted until a wallet that holds the coin has been tried: holding and the hunt both go by it.
 
 **32.** `32-your-wallet-is-your-fish.jpg`, Tako under a parrotfish, a manta and a whale shark. Not to be posted until a wallet that holds the coin has been tried
 

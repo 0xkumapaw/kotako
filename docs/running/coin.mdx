@@ -7,7 +7,7 @@ sidebar:
 
 A reef can be given a coin on Solana to watch. It reads two things about it, both of them public: who holds the most of it, and what is in one wallet named as the treasury. It is off until a mint is named.
 
-It can also send [a shell back for a kept gift](#a-shell-back-for-a-kept-gift): a little SOL, from a small wallet of its own. That is off until the wallet is made. From the same wallet it can pay for [pearls that holders find](#the-pearl-hunt), which is off until it is turned on.
+It can also send [a shell back for a kept gift](#a-shell-back-for-a-kept-gift): a little SOL, from a small wallet of its own. That is off until the wallet is made. From the same wallet it pays for [pearls that holders find](#the-pearl-hunt).
 
 :::note
 
@@ -175,7 +175,7 @@ It needs [the wallet shells are sent from](#the-wallet-shells-are-sent-from), an
 "PEARLS_A_DAY": "5",
 ```
 
-- **`PEARL_SOL`** is how much SOL one pearl is. It is empty in the repo, and while it is there is no hunt. It cannot be less than 0.001.
+- **`PEARL_SOL`** is how much SOL one pearl is. Set it to nothing, as `""`, and there is no hunt. It cannot be less than 0.001.
 - **`PEARLS_A_DAY`** is how many are hidden in a day, from midnight to midnight UTC: no more than eight, as each is about a place of its own.
 
 With those two, the most that can leave the wallet for pearls in a day is 0.1 SOL and its fees. That is besides what shells for gifts come to: neither counts against the other.
