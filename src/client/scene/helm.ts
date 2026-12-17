@@ -1,10 +1,18 @@
-import { FISH_SPEED, fishAt, onMap } from "../../world/fish.ts";
-import type { FishAsk, VisitorFish } from "../../world/fish.ts";
+import {
+  FISH_SPEED,
+  HIGHEST,
+  fishAt,
+  highAt,
+  onMap,
+  risingTo,
+} from "../../world/fish.ts";
+import type { FishAsk, Rise, VisitorFish } from "../../world/fish.ts";
 import type { Point } from "../../world/map.ts";
 import { clamp, turnBetween } from "./maths.ts";
 
 /**
- * Steering the viewer's own fish, by the keys or by a stick under a thumb.
+ * Steering the viewer's own fish, by the keys, or by a stick and two keys
+ * under the thumbs: over the map, and up and down in the water.
  *
  * The reef is asked for a turn a few times a second at most, and hears of it
  * a moment late, so the viewer's own fish is not drawn from what the reef
@@ -18,6 +26,9 @@ export interface Push {
   x: number;
   y: number;
 }
+
+/** Whether the hand has the fish rise, sink, or stay as high as it is. */
+export type Climb = -1 | 0 | 1;
 
 /** How hard a push has to be to count as one. */
 const LEAST_PUSH = 0.18;
@@ -42,6 +53,9 @@ const TELLS_AGAIN = 2.5;
 /** How near to where it was let go the reef's own fish has to be, in map units. */
 const TOGETHER = 0.6;
 
+/** How near to that height it has to be, in metres. */
+const TOGETHER_HIGH = 0.15;
+
 /** How long the reef is given to bring it there, in seconds. */
 const GIVES_UP = 3;
 
@@ -65,6 +79,8 @@ export interface Steering {
 export interface Helm {
   /** Says which way the hand is pushing now. */
   push: (push: Push) => void;
+  /** Says whether the hand has the fish rise or sink now. */
+  climb: (climb: Climb) => void;
   /** Lets go of the fish, to have it do as the reef says. */
   release: () => void;
   /** Whether the hand is pushing. */
@@ -74,15 +90,21 @@ export interface Helm {
 }
 
 /** A fish at rest at a point, whatever else it is doing. */
-const restingAt = (fish: VisitorFish, at: Point, now: number): VisitorFish => ({
+const restingAt = (
+  fish: VisitorFish,
+  at: Point,
+  now: number,
+  rise: Rise
+): VisitorFish => ({
   ...fish,
   follows: false,
   from: at,
+  rise,
   setOff: now,
   to: at,
 });
 
-/** A fish on its way through a point, headed so. */
+/** A fish on its way through a point, headed so, and rising or sinking as it is. */
 const headed = (
   fish: VisitorFish,
   here: Point,
@@ -98,7 +120,7 @@ const headed = (
 
   // At a corner of the map there is nowhere further that way to go.
   if (length < 1) {
-    return restingAt(fish, here, now);
+    return restingAt(fish, here, now, fish.rise);
   }
 
   return {
@@ -113,14 +135,43 @@ const headed = (
   };
 };
 
+/** Whether a push is hard enough to swim by. */
+const isPush = (push: Push): boolean =>
+  Math.hypot(push.x, push.y) >= LEAST_PUSH;
+
+/** How high the hand would have the fish, or null for as high as it is. */
+const highFor = (climb: Climb): number | null => {
+  if (climb === 0) {
+    return null;
+  }
+
+  return climb > 0 ? HIGHEST : 0;
+};
+
+/** What the reef was last told: when, and what the hand was doing. */
+interface Told {
+  at: number;
+  climb: Climb;
+  heading: number;
+  swims: boolean;
+}
+
 /** Makes a helm, given the way to ask things of the viewer's fish. */
 export const createHelm = (ask: (ask: FishAsk) => void): Helm => {
   let pushed: Push = { x: 0, y: 0 };
   // The fish as it is drawn here, while that is not as the reef says it is.
   let track: VisitorFish | null = null;
   let heading: number | null = null;
-  let told = { at: Number.NEGATIVE_INFINITY, heading: 0 };
-  let letGo: { at: Point; seconds: number } | null = null;
+  let climbing: Climb = 0;
+
+  let told: Told = {
+    at: Number.NEGATIVE_INFINITY,
+    climb: 0,
+    heading: 0,
+    swims: false,
+  };
+
+  let letGo: { at: Point; high: number; seconds: number } | null = null;
 
   const release = (): void => {
     track = null;
@@ -128,7 +179,7 @@ export const createHelm = (ask: (ask: FishAsk) => void): Helm => {
     letGo = null;
   };
 
-  const isPushed = (): boolean => Math.hypot(pushed.x, pushed.y) >= LEAST_PUSH;
+  const isHeld = (): boolean => isPush(pushed) || climbing !== 0;
 
   /** The fish once the hand has let go: at rest, until the reef's is there too. */
   const settle = (
@@ -137,10 +188,11 @@ export const createHelm = (ask: (ask: FishAsk) => void): Helm => {
   ): VisitorFish => {
     if (letGo === null) {
       const at = fishAt(drawn, now, kotako);
-      letGo = { at, seconds };
+      const rise = risingTo(drawn, now, kotako, null);
+      letGo = { at, high: rise.to, seconds };
       heading = null;
-      track = restingAt(fish, at, now);
-      ask({ do: "steer", to: at });
+      track = restingAt(fish, at, now, rise);
+      ask({ do: "steer", high: rise.to, to: at });
 
       return track;
     }
@@ -148,7 +200,10 @@ export const createHelm = (ask: (ask: FishAsk) => void): Helm => {
     const theirs = fishAt(fish, now, kotako);
     const off = Math.hypot(theirs.x - letGo.at.x, theirs.y - letGo.at.y);
 
-    if (off <= TOGETHER || seconds - letGo.seconds > GIVES_UP) {
+    const over = Math.abs(highAt(fish, now, kotako) - letGo.high);
+    const together = off <= TOGETHER && over <= TOGETHER_HIGH;
+
+    if (together || seconds - letGo.seconds > GIVES_UP) {
       release();
 
       return fish;
@@ -159,8 +214,17 @@ export const createHelm = (ask: (ask: FishAsk) => void): Helm => {
 
   const steer = (steering: Steering, push: Push): VisitorFish => {
     const { elapsed, fish, kotako, looks, now, seconds, within } = steering;
-    const here = fishAt(track ?? fish, now, kotako);
+    const was = track ?? fish;
+    const here = fishAt(was, now, kotako);
     const facing = heading ?? steering.heading;
+    const swims = isPush(push);
+
+    // Rising goes on as it was until the hand says otherwise.
+    const goesOn = track !== null && letGo === null && told.climb === climbing;
+
+    const rise = goesOn
+      ? was.rise
+      : risingTo(was, now, kotako, highFor(climbing));
 
     // Ahead is the way the camera looks, and from within, the way it faces.
     const wanted =
@@ -168,19 +232,26 @@ export const createHelm = (ask: (ask: FishAsk) => void): Helm => {
 
     // From within, how far over the stick is says how quickly it comes round.
     const rate = within ? TURNS_WITHIN * Math.abs(push.x) : TURNS;
-    const most = rate * elapsed;
+    const most = swims ? rate * elapsed : 0;
     const turned = facing + clamp(turnBetween(facing, wanted), -most, most);
-    const drawn = headed(fish, here, turned, now);
+
+    const drawn = swims
+      ? headed({ ...fish, rise }, here, turned, now)
+      : restingAt(fish, here, now, rise);
+
     const since = seconds - told.at;
 
+    const changed = told.climb !== climbing || told.swims !== swims;
+
     const due =
+      changed ||
       (Math.abs(turnBetween(told.heading, turned)) >= TELLS_FROM &&
         since >= TELLS_EVERY) ||
       since >= TELLS_AGAIN;
 
     if (track === null || letGo !== null || due) {
-      told = { at: seconds, heading: turned };
-      ask({ do: "steer", to: drawn.to });
+      told = { at: seconds, climb: climbing, heading: turned, swims };
+      ask({ do: "steer", high: rise.to, to: drawn.to });
     }
 
     letGo = null;
@@ -191,6 +262,9 @@ export const createHelm = (ask: (ask: FishAsk) => void): Helm => {
   };
 
   return {
+    climb: (climb) => {
+      climbing = climb;
+    },
     frame: (steering) => {
       // A fish that went and came back is another fish, and begins afresh.
       if (track !== null && track.id !== steering.fish.id) {
@@ -201,7 +275,7 @@ export const createHelm = (ask: (ask: FishAsk) => void): Helm => {
       const push =
         steering.within && pushed.y < 0 ? { x: pushed.x, y: 0 } : pushed;
 
-      if (Math.hypot(push.x, push.y) >= LEAST_PUSH) {
+      if (isPush(push) || climbing !== 0) {
         return steer(steering, push);
       }
 
@@ -211,6 +285,6 @@ export const createHelm = (ask: (ask: FishAsk) => void): Helm => {
       pushed = push;
     },
     release,
-    steering: isPushed,
+    steering: isHeld,
   };
 };

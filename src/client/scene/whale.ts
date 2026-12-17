@@ -693,6 +693,14 @@ export const place = (
 /** How many seconds there are in an hour. */
 const SECONDS_AN_HOUR = 3600;
 
+/** Where the two of them are, at an hour of the reef's clock: the mother first. */
+export const whalesAt = (
+  seconds: number,
+  hour: number,
+  pose: CalfPose = AT_MOTHER
+): Whale[] =>
+  WHALES.map((who) => whaleAt(who, hour * SECONDS_AN_HOUR, seconds, pose));
+
 export interface Whales {
   mesh: Mesh;
   /**

@@ -20,6 +20,7 @@ import {
   GESTURE_SHOWN_MS,
   besideKotako,
   fishAt,
+  highAt,
 } from "../../world/fish.ts";
 import type { VisitorFish } from "../../world/fish.ts";
 import type { Point } from "../../world/map.ts";
@@ -37,7 +38,7 @@ import {
   grownBy,
   holderParty,
 } from "./holder-fish.ts";
-import { toGround } from "./island.ts";
+import { METRES_PER_UNIT, toGround, toMap } from "./island.ts";
 import { TAU, approach, clamp, mix, turnBetween } from "./maths.ts";
 import {
   HOLDER_GOLD,
@@ -47,6 +48,8 @@ import {
   TERRACOTTA,
 } from "./palette.ts";
 import type { Rgb } from "./palette.ts";
+import { clearOf } from "./whale-room.ts";
+import type { Whale } from "./whale.ts";
 
 /**
  * The fish visitors swim as. Each is drawn in its own colour and in one of a
@@ -279,9 +282,17 @@ interface Placed {
   at: Point;
   lift: number;
   heading: number;
+  /** How far its nose is up for a loop, and how far for rising or sinking. */
   pitch: number;
+  climb: number;
   moving: boolean;
 }
+
+/** How steeply a fish points up or down as it rises or sinks, as an angle. */
+const STEEPEST = 0.6;
+
+/** How far a fish has to be going along for it to point right up, in metres. */
+const LEVELS_OUT = 0.12;
 
 /** The way from one point on the map to another, as an angle. */
 const towards = (from: Point, to: Point): number =>
@@ -308,7 +319,9 @@ export const placeVisitor = (
   const here = fishAt(fish, view.now, view.kotako);
   const before = fishAt(fish, view.now - LOOK_BACK_MS, view.kotako);
   const moved = Math.hypot(here.x - before.x, here.y - before.y);
-  const moving = moved > 0.01;
+  const high = highAt(fish, view.now, view.kotako);
+  const rose = high - highAt(fish, view.now - LOOK_BACK_MS, view.kotako);
+  const moving = moved > 0.01 || Math.abs(rose) > 0.001;
   const share = gestureShare(fish, view.now);
   const kind = share === null ? null : fish.gesture?.kind;
 
@@ -316,7 +329,7 @@ export const placeVisitor = (
   // keeps by Kotako, and otherwise the way it was facing.
   let heading = last;
 
-  if (moving) {
+  if (moved > 0.01) {
     heading = towards(before, here);
   } else if (fish.follows) {
     heading = towards(here, view.kotako);
@@ -343,10 +356,16 @@ export const placeVisitor = (
 
   return {
     at,
+    climb: clamp(
+      Math.atan2(rose, moved * METRES_PER_UNIT + LEVELS_OUT),
+      -STEEPEST,
+      STEEPEST
+    ),
     heading,
     lift:
       heightAt(at) +
       OVER_SAND +
+      high +
       (fish.holder === null ? 0 : SWIMS_HIGHER[fish.holder.kind]) +
       BOB * Math.sin(seconds * BOB_RATE + fish.hue * TAU) +
       rise,
@@ -371,7 +390,20 @@ export interface Ridden {
 export interface Frame {
   looks: number;
   elapsed: number;
+  /** The whale and her calf, for the fish to keep out of. */
+  whales?: readonly Whale[];
 }
+
+/** How much room a fish keeps from a whale, in metres. */
+const WHALE_ROOM = 0.6;
+
+/** Where a fish is to be drawn, kept out of any whale that is there. */
+const roundWhales = (placed: Placed, whales: readonly Whale[]): Placed => {
+  const { x, z } = toGround(placed.at);
+  const [east, lift, south] = clearOf([x, placed.lift, z], whales, WHALE_ROOM);
+
+  return { ...placed, at: toMap(east, south), lift };
+};
 
 /** A frame that took no time, which turns nothing. */
 const NO_FRAME: Frame = { elapsed: 0, looks: 0 };
@@ -621,7 +653,7 @@ export const createVisitors = (material: Material): Visitors => {
 
   let shoal: Shoal | null = null;
   let drawnFor = "";
-  const headings = new Map<string, number>();
+  const held = new Map<string, Pick<Placed, "climb" | "heading">>();
 
   /** Builds the mesh afresh for a new set of fish. */
   const rebuild = (
@@ -645,9 +677,9 @@ export const createVisitors = (material: Material): Visitors => {
 
   /** Lets go of the way the fish that have gone were facing. */
   const forgetGone = (fish: readonly VisitorFish[]): void => {
-    for (const id of headings.keys()) {
+    for (const id of held.keys()) {
       if (!fish.some((one) => one.id === id)) {
-        headings.delete(id);
+        held.delete(id);
       }
     }
   };
@@ -680,7 +712,7 @@ export const createVisitors = (material: Material): Visitors => {
       ? view.helm.frame({
           elapsed,
           fish: said,
-          heading: headings.get(said.id) ?? 0,
+          heading: held.get(said.id)?.heading ?? 0,
           kotako: view.kotako,
           looks,
           now: view.now,
@@ -694,20 +726,31 @@ export const createVisitors = (material: Material): Visitors => {
     fish: VisitorFish,
     view: VisitorView,
     seconds: number,
-    elapsed: number
+    { elapsed, whales = [] }: Frame
   ): Placed => {
-    const faced = headings.get(fish.id);
-    const placed = placeVisitor(fish, view, seconds, faced ?? 0);
+    const was = held.get(fish.id);
 
-    const heading =
-      faced === undefined || elapsed <= 0
-        ? placed.heading
-        : faced +
-          turnBetween(faced, placed.heading) * approach(COMES_ROUND, elapsed);
+    const placed = roundWhales(
+      placeVisitor(fish, view, seconds, was?.heading ?? 0),
+      whales
+    );
 
-    headings.set(fish.id, heading);
+    if (was === undefined || elapsed <= 0) {
+      held.set(fish.id, { climb: placed.climb, heading: placed.heading });
 
-    return { ...placed, heading };
+      return placed;
+    }
+
+    const round = approach(COMES_ROUND, elapsed);
+
+    const now = {
+      climb: mix(was.climb, placed.climb, round),
+      heading: was.heading + turnBetween(was.heading, placed.heading) * round,
+    };
+
+    held.set(fish.id, now);
+
+    return { ...placed, ...now };
   };
 
   // How many of the fish have been given bubbles, glass and specks so far
@@ -764,7 +807,7 @@ export const createVisitors = (material: Material): Visitors => {
     for (const [index, said] of view.fish.entries()) {
       const own = said.id === view.yours;
       const fish = steered(said, view, seconds, frame);
-      const placed = settle(fish, view, seconds, frame.elapsed);
+      const placed = settle(fish, view, seconds, frame);
       const drawn = shoal?.drawn[index];
 
       if (drawn && shoal) {
@@ -774,7 +817,7 @@ export const createVisitors = (material: Material): Visitors => {
             at: placed.at,
             heading: placed.heading,
             lift: placed.lift,
-            pitch: placed.pitch,
+            pitch: placed.pitch + placed.climb,
             size: own && within ? 0 : sizeOf(fish, own),
             stroke: strokeOf(fish, placed.moving, seconds),
           },

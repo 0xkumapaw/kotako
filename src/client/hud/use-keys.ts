@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 
-import type { Push } from "../scene/helm.ts";
+import type { Climb, Push } from "../scene/helm.ts";
 
 /**
  * Steering a fish by the keyboard: W, A, S and D, by where they are and not
- * by what is printed on them, or the arrows.
+ * by what is printed on them, or the arrows, with E and Q beside the one and
+ * Page Up and Page Down beside the other to rise and to sink.
  */
 
 /** Which way each key pushes: to the right, and ahead. */
@@ -35,6 +36,25 @@ export const pushOf = (down: ReadonlySet<string>): Push => {
   };
 };
 
+/** The keys that have a fish rise, and sink. */
+const CLIMBS: ReadonlyMap<string, Climb> = new Map<string, Climb>([
+  ["KeyE", 1],
+  ["KeyQ", -1],
+  ["PageUp", 1],
+  ["PageDown", -1],
+]);
+
+/** Whether the keys that are down have a fish rise or sink, all together. */
+export const climbOf = (down: ReadonlySet<string>): Climb => {
+  const ways = new Set([...down].map((code) => CLIMBS.get(code) ?? 0));
+
+  if (ways.has(1) === ways.has(-1)) {
+    return 0;
+  }
+
+  return ways.has(1) ? 1 : -1;
+};
+
 /** Whether what is typed goes into something, and is not for the fish. */
 const isTypedInto = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement &&
@@ -47,7 +67,8 @@ const isTypedInto = (target: EventTarget | null): boolean =>
  */
 export const useKeys = (
   active: boolean,
-  onPush: (push: Push) => void
+  onPush: (push: Push) => void,
+  onClimb: (climb: Climb) => void
 ): void => {
   useEffect(() => {
     if (!active) {
@@ -56,10 +77,21 @@ export const useKeys = (
 
     const down = new Set<string>();
 
+    // Each is told only of its own keys, as a thumb may have the other.
+    const tell = (code: string): void => {
+      if (PUSHES.has(code)) {
+        onPush(pushOf(down));
+      } else {
+        onClimb(climbOf(down));
+      }
+    };
+
     const press = (event: KeyboardEvent): void => {
       const chord = event.ctrlKey || event.metaKey || event.altKey;
 
-      if (!PUSHES.has(event.code) || chord || isTypedInto(event.target)) {
+      const ours = PUSHES.has(event.code) || CLIMBS.has(event.code);
+
+      if (!ours || chord || isTypedInto(event.target)) {
         return;
       }
 
@@ -67,20 +99,22 @@ export const useKeys = (
 
       if (!event.repeat) {
         down.add(event.code);
-        onPush(pushOf(down));
+        tell(event.code);
       }
     };
 
     const lift = (event: KeyboardEvent): void => {
       if (down.delete(event.code)) {
-        onPush(pushOf(down));
+        tell(event.code);
       }
     };
 
     const letGo = (): void => {
-      if (down.size > 0) {
-        down.clear();
-        onPush(pushOf(down));
+      const held = [...down];
+      down.clear();
+
+      for (const code of held) {
+        tell(code);
       }
     };
 
@@ -94,5 +128,5 @@ export const useKeys = (
       window.removeEventListener("blur", letGo);
       letGo();
     };
-  }, [active, onPush]);
+  }, [active, onClimb, onPush]);
 };

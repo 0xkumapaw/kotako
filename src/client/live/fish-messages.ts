@@ -1,7 +1,7 @@
 import type { Json, JsonObject } from "../../server/json.ts";
 import { isList, isNumber, isText, readRecord } from "../../server/json.ts";
-import { FISH_MESSAGE, YOU_MESSAGE, isGesture } from "../../world/fish.ts";
-import type { Gesture, VisitorFish } from "../../world/fish.ts";
+import { FISH_MESSAGE, LOW, YOU_MESSAGE, isGesture } from "../../world/fish.ts";
+import type { Gesture, Rise, VisitorFish } from "../../world/fish.ts";
 import type { HolderLook, WalletMessage } from "../../world/holder.ts";
 import { WALLET_MESSAGE, isHolderKind } from "../../world/holder.ts";
 import type { Point } from "../../world/map.ts";
@@ -62,6 +62,18 @@ const readLook = (value: Json | undefined): HolderLook | null => {
     : null;
 };
 
+/** How a fish is rising, which is not at all where nothing is said of it. */
+const readRise = (value: Json | undefined): Rise => {
+  const fields = readRecord(value ?? null);
+
+  return fields &&
+    isFinite(fields.at) &&
+    isFinite(fields.from) &&
+    isFinite(fields.to)
+    ? { at: fields.at, from: fields.from, to: fields.to }
+    : LOW;
+};
+
 const readFish = (value: Json): VisitorFish | null => {
   const fields = readRecord(value);
   const from = readPoint(fields?.from);
@@ -87,6 +99,7 @@ const readFish = (value: Json): VisitorFish | null => {
     hue: fields.hue,
     id: fields.id,
     pattern: fields.pattern,
+    rise: readRise(fields.rise),
     setOff: fields.setOff,
     to,
   };

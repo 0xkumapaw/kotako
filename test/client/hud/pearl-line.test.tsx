@@ -30,7 +30,7 @@ describe("how a hunt for a pearl is going", () => {
       "Warm. You are on to something, and getting warmer."
     );
     expect(tellHunting({ ...HUNTING, going: "colder", heat: "seen" })).toBe(
-      "There it is! Swim onto the pearl."
+      "There it is! Swim down onto the pearl."
     );
     expect(
       new Set(HEATS.map((heat) => tellHunting({ ...HUNTING, heat }))).size

@@ -1,7 +1,7 @@
 import type { HolderLook } from "./holder.ts";
 import { HOLDER_NAMES } from "./holder.ts";
 import type { Point } from "./map.ts";
-import { MAP_HEIGHT, MAP_WIDTH } from "./map.ts";
+import { MAP_HEIGHT, MAP_WIDTH, PLACES } from "./map.ts";
 import { hashUnit } from "./random.ts";
 
 /**
@@ -38,6 +38,23 @@ export const FISH_SPEED = 14;
 /** How near Kotako a fish has to be to be with it, in map units. */
 export const NEAR_KOTAKO = 25;
 
+/** How many map units there are in a metre, which is what heights are in. */
+const UNITS_A_METRE = 5;
+
+/** How far a fish rises or sinks in a second, in metres. */
+export const RISE_SPEED = 2;
+
+/** How high a fish may rise, in metres over where fish keep by the sand. */
+export const HIGHEST = 8;
+
+/**
+ * How far from the middle of the Shallows there is no rising, as the top of
+ * the water is just over a fish there, and how far off it is as deep as
+ * anywhere, in map units.
+ */
+const SHALLOW_WITHIN = 115;
+const DEEP_FROM = 170;
+
 /** How far from Kotako a fish that follows it keeps, nearest and furthest, in map units. */
 const FOLLOW_REACH: readonly [number, number] = [7, 11];
 
@@ -49,7 +66,7 @@ export const SWIM_REST_MS = 1000;
  * real time. A visitor with the keys or a stick turns all the while, and is
  * held only to what a hand could ask for.
  */
-export const STEERS_MOST = 60;
+export const STEERS_MOST = 80;
 export const STEERS_WINDOW_MS = 10_000;
 
 /** How long a fish must leave between one gesture and the next, in real time. */
@@ -60,6 +77,20 @@ export const GLASS_PER_DAY = 3;
 
 /** How long a gesture is seen for, in world time. */
 export const GESTURE_SHOWN_MS = 3000;
+
+/**
+ * How a fish is rising or sinking: from how high to how high, in metres over
+ * where fish keep by the sand, and the world time it began to. It goes on
+ * beside its swim over the map, and neither waits for the other.
+ */
+export interface Rise {
+  from: number;
+  to: number;
+  at: number;
+}
+
+/** A fish down where fish keep by the sand. */
+export const LOW: Rise = { at: 0, from: 0, to: 0 };
 
 /** A visitor's fish, as everyone watching is sent it. */
 export interface VisitorFish {
@@ -77,6 +108,8 @@ export interface VisitorFish {
   to: Point;
   /** The world time it set off. */
   setOff: number;
+  /** How it is rising or sinking. */
+  rise: Rise;
   /** Whether it is following Kotako, and not going anywhere of its own. */
   follows: boolean;
   /** The last thing it did besides swimming, and when, in world time. */
@@ -167,7 +200,43 @@ export const fishAt = (fish: VisitorFish, at: number, kotako: Point): Point => {
   };
 };
 
-/** Whether a fish is near Kotako at a moment. */
+/** How high a fish may be over a point on the map, in metres. */
+export const roofAt = (point: Point): number => {
+  const { x, y } = PLACES.shallows;
+  const off = Math.hypot(point.x - x, point.y - y);
+  const share = (off - SHALLOW_WITHIN) / (DEEP_FROM - SHALLOW_WITHIN);
+
+  return HIGHEST * Math.min(1, Math.max(0, share));
+};
+
+/** How high a fish is at a moment, in metres over where fish keep by the sand. */
+export const highAt = (
+  fish: VisitorFish,
+  at: number,
+  kotako: Point
+): number => {
+  const { at: since, from, to } = fish.rise;
+  const risen = (Math.max(0, at - since) / 1000) * RISE_SPEED;
+
+  const high =
+    to > from ? Math.min(to, from + risen) : Math.max(to, from - risen);
+
+  return Math.min(high, roofAt(fishAt(fish, at, kotako)));
+};
+
+/** A fish's rise from how high it is at a moment, to how high it is to be: there, with nothing named. */
+export const risingTo = (
+  fish: VisitorFish,
+  at: number,
+  kotako: Point,
+  high: number | null
+): Rise => {
+  const from = highAt(fish, at, kotako);
+
+  return { at, from, to: high ?? from };
+};
+
+/** Whether a fish is near Kotako at a moment, and not far over its head. */
 export const isNearKotako = (
   fish: VisitorFish,
   at: number,
@@ -175,7 +244,9 @@ export const isNearKotako = (
 ): boolean => {
   const here = fishAt(fish, at, kotako);
 
-  return Math.hypot(here.x - kotako.x, here.y - kotako.y) <= NEAR_KOTAKO;
+  const over = highAt(fish, at, kotako) * UNITS_A_METRE;
+
+  return Math.hypot(here.x - kotako.x, here.y - kotako.y, over) <= NEAR_KOTAKO;
 };
 
 /** The colours a fish may be called by, round the colour wheel from red. */
@@ -236,7 +307,8 @@ export type FishAsk =
   | { do: "join" }
   | { do: "leave" }
   | { do: "swim"; to: Point }
-  | { do: "steer"; to: Point }
+  /** `high` is how high it is to rise or sink to, or null to stay as high as it is. */
+  | { do: "steer"; to: Point; high: number | null }
   | { do: "follow" }
   | { do: Gesture };
 

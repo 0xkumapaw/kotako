@@ -954,6 +954,26 @@ describe("being a fish on the reef", () => {
     expect(seek("[data-stick]")).not.toBeNull();
   });
 
+  it("has the fish rise by the key on the screen, with the camera behind it", async () => {
+    await visit(world);
+    await openLine();
+    await becomeFish();
+    await press(find("[data-camera]"));
+    await press(find("[data-camera]"));
+    const { helm } = scene().visitors ?? {};
+    const up = find('button[aria-label="Swim up"]');
+    await act(() => {
+      up.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    });
+    const held = [scene().visitors?.riding, helm?.steering()];
+    await act(() => {
+      up.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    });
+
+    expect(held).toStrictEqual(["behind", true]);
+    expect(helm?.steering()).toBeFalsy();
+  });
+
   it("does what a fish can do without letting go of it", async () => {
     await visit(world);
     await openLine();

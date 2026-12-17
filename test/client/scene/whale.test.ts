@@ -31,6 +31,7 @@ import {
   place,
   whaleAt,
   whaleForm,
+  whalesAt,
 } from "../../../src/client/scene/whale.ts";
 import type { CalfPose, Whale } from "../../../src/client/scene/whale.ts";
 import type { CalfKind, WaterId } from "../../../src/world/calf.ts";
@@ -179,6 +180,18 @@ const heightsAt = (
 
   return heights;
 };
+
+describe("where the two of them are at an hour", () => {
+  it("is where each is that far into its round, the mother first", () => {
+    const hour = 0.05;
+    const round = hour * 3600;
+
+    expect(whalesAt(7, hour)).toStrictEqual([
+      whaleAt("mother", round, 7),
+      whaleAt("calf", round, 7),
+    ]);
+  });
+});
 
 describe("the whale's round of the reef", () => {
   it("comes back to where it began, a round later", () => {

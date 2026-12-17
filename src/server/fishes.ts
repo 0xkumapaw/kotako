@@ -4,6 +4,8 @@ import {
   GESTURES,
   GESTURE_REST_MS,
   GESTURE_WORDS,
+  HIGHEST,
+  LOW,
   STEERS_MOST,
   STEERS_WINDOW_MS,
   SWIM_REST_MS,
@@ -12,6 +14,7 @@ import {
   isGesture,
   isNearKotako,
   onMap,
+  risingTo,
 } from "../world/fish.ts";
 import type { FishAsk, FishLook, Gesture, VisitorFish } from "../world/fish.ts";
 import type { WornHolder } from "../world/holder.ts";
@@ -105,7 +108,12 @@ export const readAsk = (text: string): FishAsk | null => {
   const point = onMap({ x: to.x, y: to.y });
 
   if (asked.do === "steer") {
-    return { do: "steer", to: point };
+    // A page from before fish could rise says nothing of how high.
+    const high = isCoordinate(asked.high)
+      ? Math.min(HIGHEST, Math.max(0, asked.high))
+      : null;
+
+    return { do: "steer", high, to: point };
   }
 
   return asked.do === "swim" ? { do: "swim", to: point } : null;
@@ -171,6 +179,7 @@ const newFish = (seat: Seat, reef: Reef): VisitorFish => {
     hue: seat.hue,
     id: reef.newId,
     pattern: seat.pattern,
+    rise: LOW,
     setOff: reef.at,
     to: spot,
   };
@@ -192,15 +201,19 @@ const join = (seat: Seat, reef: Reef): Answered => {
   return went({ ...seat, swamAt: reef.real }, newFish(seat, reef));
 };
 
+/** Where a fish is sent, and how high it is to be: as high as it is, for null. */
+interface Way {
+  follows: boolean;
+  high: number | null;
+  to: Point;
+}
+
 /** A fish on its way from where it is now. */
-const bound = (
-  fish: VisitorFish,
-  reef: Reef,
-  way: { follows: boolean; to: Point }
-): VisitorFish => ({
+const bound = (fish: VisitorFish, reef: Reef, way: Way): VisitorFish => ({
   ...fish,
   follows: way.follows,
   from: fishAt(fish, reef.at, reef.kotako),
+  rise: risingTo(fish, reef.at, reef.kotako, way.high),
   setOff: reef.at,
   to: way.to,
 });
@@ -213,7 +226,7 @@ const steer = (
   seat: Seat,
   fish: VisitorFish,
   reef: Reef,
-  to: Point
+  way: Way
 ): Answered => {
   const over = reef.real - seat.steered.since >= STEERS_WINDOW_MS;
   const steered = over ? { count: 0, since: reef.real } : seat.steered;
@@ -224,7 +237,7 @@ const steer = (
 
   return went(
     { ...seat, steered: { ...steered, count: steered.count + 1 } },
-    bound(fish, reef, { follows: false, to })
+    bound(fish, reef, way)
   );
 };
 
@@ -233,7 +246,7 @@ const setOff = (
   seat: Seat,
   fish: VisitorFish,
   reef: Reef,
-  way: { follows: boolean; to: Point }
+  way: Way
 ): Answered => went({ ...seat, swamAt: reef.real }, bound(fish, reef, way));
 
 /** Why a gesture cannot be made just now, or null if it can. */
@@ -299,7 +312,7 @@ export const answerAsk = (seat: Seat, ask: FishAsk, reef: Reef): Answered => {
   }
 
   if (ask.do === "steer") {
-    return steer(seat, fish, reef, ask.to);
+    return steer(seat, fish, reef, { ...ask, follows: false });
   }
 
   if (ask.do === "swim" || ask.do === "follow") {
@@ -308,8 +321,8 @@ export const answerAsk = (seat: Seat, ask: FishAsk, reef: Reef): Answered => {
     }
 
     return ask.do === "swim"
-      ? setOff(seat, fish, reef, { follows: false, to: ask.to })
-      : setOff(seat, fish, reef, { follows: true, to: reef.kotako });
+      ? setOff(seat, fish, reef, { follows: false, high: null, to: ask.to })
+      : setOff(seat, fish, reef, { follows: true, high: 0, to: reef.kotako });
   }
 
   return gesture(seat, fish, ask.do, reef);

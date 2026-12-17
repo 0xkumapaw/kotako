@@ -117,6 +117,7 @@ const put = async (
         hue: 0,
         id: address,
         pattern: 0,
+        rise: { at: 0, from: 0, to: 0 },
         setOff: 0,
         to: at,
       },

@@ -305,6 +305,16 @@ Made with fal from Kotako's own model and real pictures of the reef, so that the
 >
 > come say hi kotako.world
 
+**33.** `33-swim-your-own-fish.jpg`, a visitor's fish from behind at night, swimming up to Tako waving by a lantern. Made with fal (`fal-ai/nano-banana-pro/edit`) from a picture of the real reef at ten at night
+
+> keeper: you can swim around the reef yourself now 🐟
+>
+> WASD on your keyboard, joystick on your phone. the camera rides behind your fish, or you can look through its eyes
+>
+> go find tako. it's nicer at night
+>
+> kotako.world
+
 **32.** `32-your-wallet-is-your-fish.jpg`, Tako under a parrotfish, a manta and a whale shark. Not to be posted until a wallet that holds the coin has been tried
 
 > keeper: if you hold $KOTAKO your wallet is your fish now 🐟

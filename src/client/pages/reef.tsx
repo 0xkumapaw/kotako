@@ -26,6 +26,7 @@ import type { Resident } from "../../world/pages.ts";
 import type { ViewerState } from "../../world/viewer.ts";
 import { weatherAt } from "../../world/weather.ts";
 import { Boundary } from "../hud/boundary.tsx";
+import { ClimbKeys } from "../hud/climb-keys.tsx";
 import { FishPad, FishSwitch } from "../hud/fish-keys.tsx";
 import { Gauges } from "../hud/gauges.tsx";
 import { InkFilters } from "../hud/ink.tsx";
@@ -64,7 +65,7 @@ import { Postcard } from "../postcard/postcard.tsx";
 import type { PanelId } from "../routes.ts";
 import type { RideView } from "../scene/camera.ts";
 import { createHelm } from "../scene/helm.ts";
-import type { Helm, Push } from "../scene/helm.ts";
+import type { Climb, Helm, Push } from "../scene/helm.ts";
 import type { Picked } from "../scene/stage.ts";
 import { useTitle } from "../shell.tsx";
 import { pop } from "../sound/sound.ts";
@@ -348,6 +349,7 @@ interface WorldProps {
   onRide: (view: RideView | null) => void;
   /** Pushes the viewer's fish one way or another. */
   onPush: (push: Push) => void;
+  onClimb: (climb: Climb) => void;
   /** How their hunt for a pearl is going, if they are on one. */
   pearl: PearlWord | null;
   /** This viewer's fish, and a way to ask things of it. */
@@ -409,6 +411,7 @@ interface FootProps extends Pick<
   | "bare"
   | "connected"
   | "onMet"
+  | "onClimb"
   | "onPush"
   | "onRide"
   | "pearl"
@@ -432,6 +435,7 @@ const Foot = ({
   connected,
   holding,
   onMet,
+  onClimb,
   onPush,
   onRide,
   pearl,
@@ -443,7 +447,13 @@ const Foot = ({
   <div
     className={`pointer-events-none fixed left-0 z-10 flex max-w-full flex-col items-start gap-3 px-(--edge-left) *:pointer-events-auto max-sm:right-0 max-sm:items-center ${OVER_THE_BAR}`}
   >
-    {steered ? <Stick onPush={onPush} /> : null}
+    {steered ? (
+      // Only what is in it takes a touch: between the two is the reef.
+      <div className="pointer-events-none! flex items-end gap-4 max-sm:w-full max-sm:justify-between">
+        <Stick onPush={onPush} />
+        <ClimbKeys onClimb={onClimb} />
+      </div>
+    ) : null}
     {bare || reading ? null : (
       <FishPad
         ask={ask}
@@ -489,6 +499,7 @@ const World = ({
   visitors,
   onTap,
   onRide,
+  onClimb,
   onPush,
   pearl,
   you,
@@ -523,7 +534,7 @@ const World = ({
 
   // The fish is steered while nothing is open over the reef it swims on.
   const steered = you.id !== null && !reading && card === null;
-  useKeys(steered, onPush);
+  useKeys(steered, onPush, onClimb);
 
   return (
     <>
@@ -588,6 +599,7 @@ const World = ({
         connected={connected}
         holding={state.coin === undefined ? null : holding}
         onMet={onMet}
+        onClimb={onClimb}
         onPush={onPush}
         onRide={onRide}
         pearl={pearl}
@@ -646,15 +658,27 @@ const useOwnFish = (yours: string | null, ask: (ask: FishAsk) => void) => {
   const [view, setView] = useState<RideView | null>("behind");
   const helm = useMemo(() => createHelm(ask), [ask]);
 
+  // Steering the fish has the camera go with it.
+  const goWith = useCallback((): void => {
+    if (helm.steering()) {
+      setView((was) => was ?? "behind");
+    }
+  }, [helm]);
+
   const onPush = useCallback(
     (push: Push): void => {
       helm.push(push);
-
-      if (helm.steering()) {
-        setView((was) => was ?? "behind");
-      }
+      goWith();
     },
-    [helm]
+    [goWith, helm]
+  );
+
+  const onClimb = useCallback(
+    (climb: Climb): void => {
+      helm.climb(climb);
+      goWith();
+    },
+    [goWith, helm]
   );
 
   // Anything else that sends the fish somewhere has it out of the hand.
@@ -672,6 +696,7 @@ const useOwnFish = (yours: string | null, ask: (ask: FishAsk) => void) => {
   return {
     ask: askOf,
     helm,
+    onClimb,
     onPush,
     onRide: setView,
     riding: yours === null ? null : view,
@@ -685,7 +710,8 @@ const useOwnFish = (yours: string | null, ask: (ask: FishAsk) => void) => {
 export const Reef = ({ opened }: IslandProps) => {
   const live = useKotako();
   const { connected, fish, getNow, holding, pearl, state, you } = live;
-  const { ask, helm, onPush, onRide, riding } = useOwnFish(you.id, live.ask);
+  const own = useOwnFish(you.id, live.ask);
+  const { ask, helm, onClimb, onPush, onRide, riding } = own;
 
   const visitors = useMemo(
     () => ({ fish, helm, pearl: pearl?.at ?? null, riding, yours: you.id }),
@@ -757,6 +783,7 @@ export const Reef = ({ opened }: IslandProps) => {
           ask={ask}
           holding={holding}
           onMet={noted ? meet : null}
+          onClimb={onClimb}
           onPush={onPush}
           onRide={onRide}
           pearl={pearl}

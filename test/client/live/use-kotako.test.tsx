@@ -205,6 +205,7 @@ const FISH = {
   hue: 0.3,
   id: "mine",
   pattern: 2,
+  rise: { at: 0, from: 0, to: 0 },
   setOff: 30,
   to: { x: 3, y: 4 },
 };

@@ -14,7 +14,7 @@ const NEAR: Readonly<Record<Heat, string>> = {
   cold: "Cold. The pearl is a long way off",
   cool: "Cool. There is a pearl over that way somewhere",
   hot: "Hot. It is very near",
-  seen: "There it is! Swim onto the pearl",
+  seen: "There it is! Swim down onto the pearl",
   warm: "Warm. You are on to something",
 };
 

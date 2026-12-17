@@ -3,7 +3,15 @@ import { describe, expect, it } from "bun:test";
 import { createHelm } from "../../../src/client/scene/helm.ts";
 import type { Helm, Steering } from "../../../src/client/scene/helm.ts";
 import { turnBetween } from "../../../src/client/scene/maths.ts";
-import { FISH_SPEED, fishAt, onMap } from "../../../src/world/fish.ts";
+import {
+  FISH_SPEED,
+  HIGHEST,
+  RISE_SPEED,
+  fishAt,
+  highAt,
+  onMap,
+  risingTo,
+} from "../../../src/world/fish.ts";
 import type { FishAsk, VisitorFish } from "../../../src/world/fish.ts";
 import type { Point } from "../../../src/world/map.ts";
 
@@ -22,15 +30,21 @@ const restingAt = (at: Point): VisitorFish => ({
   hue: 0.3,
   id: "mine",
   pattern: 0,
+  rise: { at: 0, from: 0, to: 0 },
   setOff: 0,
   to: at,
 });
 
 /** A fish as the reef has it once it has been turned. */
-const sentTo = (fish: VisitorFish, to: Point, now: number): VisitorFish => ({
+const sentTo = (
+  fish: VisitorFish,
+  { high, to }: { high: number | null; to: Point },
+  now: number
+): VisitorFish => ({
   ...fish,
   follows: false,
   from: fishAt(fish, now, KOTAKO),
+  rise: risingTo(fish, now, KOTAKO, high),
   setOff: now,
   to: onMap(to),
 });
@@ -67,7 +81,7 @@ const atSea = (at: Point = MIDDLE, lateMs = 80) => {
         heard += 1;
 
         if (next.ask.do === "steer") {
-          fish = sentTo(fish, next.ask.to, now());
+          fish = sentTo(fish, next.ask, now());
         }
       }
 
@@ -100,6 +114,8 @@ const atSea = (at: Point = MIDDLE, lateMs = 80) => {
     helm,
     heading: () => heading,
     here: () => fishAt(drawn, now(), KOTAKO),
+    high: () => highAt(drawn, now(), KOTAKO),
+    theirHigh: () => highAt(fish, now(), KOTAKO),
     run,
     setFish: (next: VisitorFish) => {
       fish = next;
@@ -231,6 +247,54 @@ describe("steering a fish", () => {
     sea.run(0.5);
 
     expect(sea.here()).toStrictEqual({ x: 1000, y: 680 });
+  });
+});
+
+describe("rising and sinking", () => {
+  it("goes up where it is for as long as it is held, and stays there after", () => {
+    const sea = atSea();
+    sea.helm.climb(1);
+    const held = sea.helm.steering();
+    sea.run(2);
+    const high = sea.high();
+    sea.helm.climb(0);
+    sea.run(2);
+
+    expect(held).toBeTruthy();
+    expect(high).toBeCloseTo(2 * RISE_SPEED, 0);
+    expect(sea.here()).toStrictEqual({ x: 400, y: 300 });
+    expect(sea.high()).toBeCloseTo(high, 0);
+    expect(sea.high()).toBe(sea.theirHigh());
+    // Up, and where it stopped: there is nothing else to tell.
+    expect(sea.asked).toHaveLength(2);
+  });
+
+  it("goes no higher than a fish may, and down to the sand again", () => {
+    const sea = atSea();
+    sea.helm.climb(1);
+    sea.run(8);
+    const top = sea.high();
+    sea.helm.climb(-1);
+    sea.run(8);
+
+    expect(top).toBe(HIGHEST);
+    expect(sea.high()).toBe(0);
+  });
+
+  it("goes on as it swims and turns, and keeps its height when it only swims", () => {
+    const sea = atSea();
+    sea.helm.climb(1);
+    sea.helm.push({ x: 0.5, y: 1 });
+    sea.run(1.5);
+    const high = sea.high();
+    const { x } = sea.here();
+    sea.helm.climb(0);
+    sea.run(1);
+
+    expect(high).toBeCloseTo(1.5 * RISE_SPEED, 0);
+    expect(x).toBeGreaterThan(410);
+    expect(sea.here().x).toBeGreaterThan(x);
+    expect(sea.high()).toBeCloseTo(high, 0);
   });
 });
 

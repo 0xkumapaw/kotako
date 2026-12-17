@@ -3,7 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { act } from "react";
 
 import { useKeys } from "../../../src/client/hud/use-keys.ts";
-import type { Push } from "../../../src/client/scene/helm.ts";
+import type { Climb, Push } from "../../../src/client/scene/helm.ts";
 import { draw, withPage } from "../page.ts";
 
 withPage();
@@ -11,10 +11,11 @@ withPage();
 interface SteeredProps {
   active: boolean;
   onPush: (push: Push) => void;
+  onClimb: (climb: Climb) => void;
 }
 
-const Steered = ({ active, onPush }: SteeredProps) => {
-  useKeys(active, onPush);
+const Steered = ({ active, onClimb, onPush }: SteeredProps) => {
+  useKeys(active, onPush, onClimb);
 
   return <input aria-label="A note" />;
 };
@@ -42,14 +43,21 @@ const key = async (
 /** Draws a page whose keys push a fish, and keeps each push. */
 const steer = async (active = true) => {
   const pushes: Push[] = [];
+  const climbs: Climb[] = [];
+
+  const onClimb = (climb: Climb): void => {
+    climbs.push(climb);
+  };
 
   const onPush = (push: Push): void => {
     pushes.push(push);
   };
 
-  const within = await draw(<Steered active={active} onPush={onPush} />);
+  const within = await draw(
+    <Steered active={active} onClimb={onClimb} onPush={onPush} />
+  );
 
-  return { pushes, within };
+  return { climbs, pushes, within };
 };
 
 describe("the keys that steer a fish", () => {
@@ -74,11 +82,27 @@ describe("the keys that steer a fish", () => {
     ]);
   });
 
+  it("have it rise by E and Page Up, and sink by Q and Page Down", async () => {
+    const { climbs, pushes } = await steer();
+    await key("keydown", "KeyE");
+    await key("keydown", "KeyQ");
+    await key("keyup", "KeyE");
+    await key("keyup", "KeyQ");
+    await key("keydown", "PageUp");
+    await act(() => {
+      window.dispatchEvent(new Event("blur"));
+    });
+    await key("keydown", "PageDown");
+
+    expect(climbs).toStrictEqual([1, 0, -1, 0, 1, 0, -1]);
+    expect(pushes).toStrictEqual([]);
+  });
+
   it("say nothing again while held, and take only what is theirs", async () => {
     const { pushes } = await steer();
     const first = await key("keydown", "KeyD");
     const held = await key("keydown", "KeyD", { repeat: true });
-    const other = await key("keydown", "KeyQ");
+    const other = await key("keydown", "KeyZ");
     await key("keydown", "KeyS", { ctrlKey: true });
     await key("keyup", "KeyS");
 

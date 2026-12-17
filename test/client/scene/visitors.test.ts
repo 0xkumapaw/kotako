@@ -10,6 +10,8 @@ import {
 
 import { heightAt } from "../../../src/client/scene/ground.ts";
 import { createHelm } from "../../../src/client/scene/helm.ts";
+import { toGround } from "../../../src/client/scene/island.ts";
+import { seenOver, surfaceAt } from "../../../src/client/scene/surface.ts";
 import {
   colourFor,
   createVisitors,
@@ -17,9 +19,15 @@ import {
   placeVisitor,
 } from "../../../src/client/scene/visitors.ts";
 import type { VisitorView } from "../../../src/client/scene/visitors.ts";
-import { GESTURE_SHOWN_MS, besideKotako } from "../../../src/world/fish.ts";
+import {
+  GESTURE_SHOWN_MS,
+  HIGHEST,
+  RISE_SPEED,
+  besideKotako,
+} from "../../../src/world/fish.ts";
 import type { FishAsk, Gesture, VisitorFish } from "../../../src/world/fish.ts";
 import { HOLDER_KINDS } from "../../../src/world/holder.ts";
+import { PLACES } from "../../../src/world/map.ts";
 
 const KOTAKO = { x: 400, y: 300 };
 const NOW = 10_000_000;
@@ -32,6 +40,7 @@ const FISH: VisitorFish = {
   hue: 0.3,
   id: "one",
   pattern: 0,
+  rise: { at: 0, from: 0, to: 0 },
   setOff: NOW - 60_000,
   to: { x: 380, y: 300 },
 };
@@ -192,6 +201,62 @@ describe("the visitors' fish, drawn", () => {
     expect(others).toBeNull();
     expect(mine?.y).toBeGreaterThan(0);
     expect(Number.isFinite(mine?.heading)).toBeTruthy();
+  });
+
+  it("are drawn as high as they have risen, nose up on the way and level after", () => {
+    const rise = { at: NOW - 1000, from: 0, to: 5 };
+    const look = view([FISH]);
+    const low = placeVisitor(FISH, look, 0, 0);
+    const rising = placeVisitor({ ...FISH, rise }, look, 0, 0);
+    const sinking = { ...rise, from: 5, to: 0 };
+    const down = placeVisitor({ ...FISH, rise: sinking }, look, 0, 0);
+    const risen = { ...rise, at: 0 };
+    const up = placeVisitor({ ...FISH, rise: risen }, look, 0, 0);
+
+    expect(rising.lift - low.lift).toBeCloseTo(RISE_SPEED);
+    expect(rising.climb).toBeGreaterThan(0.3);
+    expect(down.climb).toBeLessThan(-0.3);
+    expect(up.lift - low.lift).toBeCloseTo(5);
+    expect(up.climb).toBeCloseTo(0);
+  });
+
+  it("slide round a whale that is where they are", () => {
+    const visitors = createVisitors(new MeshLambertMaterial());
+    const at = toGround(FISH.to);
+
+    const whale = {
+      at: [at.x, heightAt(FISH.to) + 1.1, at.z],
+      heading: 0,
+      long: 10,
+      pitch: 0,
+      roll: 0,
+      stroke: 0,
+    } as const;
+
+    const frame = { elapsed: 0, looks: 0 };
+    const own = view([FISH], FISH.id);
+    const usual = visitors.update(own, 0, 0, frame);
+    const moved = visitors.update(own, 0, 0, { ...frame, whales: [whale] });
+
+    expect((usual?.y ?? 0) - (moved?.y ?? 0)).toBeGreaterThan(2);
+  });
+
+  it("never rise through the top of the water over the Shallows", () => {
+    const high = { at: 0, from: HIGHEST, to: HIGHEST };
+
+    const out = Array.from({ length: 60 * 40 }, (_, index) => ({
+      x: PLACES.shallows.x - 300 + (index % 60) * 10,
+      y: PLACES.shallows.y - 200 + Math.floor(index / 60) * 10,
+    })).filter((at) => {
+      const low = { ...FISH, from: at, to: at };
+      const fish = { ...low, rise: high };
+      const { lift } = placeVisitor(fish, view([fish]), 0, 0);
+      const usual = placeVisitor(low, view([low]), 0, 0).lift;
+
+      return seenOver(at) > 0 && lift > Math.max(usual, surfaceAt(-1) - 0.3);
+    });
+
+    expect(out).toStrictEqual([]);
   });
 
   it("come round to a new way a little at a time", () => {

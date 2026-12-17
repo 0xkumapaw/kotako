@@ -187,10 +187,10 @@ export const FishPad = ({
         {why ?? (
           <>
             <span className="pointer-coarse:hidden">
-              Swim with W A S D or the arrows. Drag to look round.
+              Swim with W A S D, up with E and down with Q.
             </span>
             <span className="pointer-fine:hidden">
-              Swim with the stick. Drag the reef to look round.
+              Swim with the stick, and up and down with the arrows.
             </span>
           </>
         )}

@@ -36,6 +36,7 @@ const swimming = (seconds: number): VisitorFish => ({
   hue: 0,
   id: "one",
   pattern: 0,
+  rise: { at: 0, from: 0, to: 0 },
   setOff: NOW - seconds * 1000,
   to: { x: 800, y: 100 },
 });
@@ -124,6 +125,15 @@ describe("coming up to a pearl", () => {
     const span = { at: NOW, kotako: KOTAKO, since: NOW - 4000 };
 
     expect(reached(pearls, swimming(4), span)?.id).toBe(2);
+  });
+
+  it("is not had from up over it: a fish has to come down to it", () => {
+    const span = { at: NOW, kotako: KOTAKO, since: NOW - 4000 };
+    const over = { at: 0, from: 5, to: 5 };
+    const down = { at: NOW - 3000, from: 5, to: 0 };
+
+    expect(reached(pearls, { ...swimming(4), rise: over }, span)).toBeNull();
+    expect(reached(pearls, { ...swimming(4), rise: down }, span)?.id).toBe(2);
   });
 
   it("is not had again for a way that was gone over before", () => {

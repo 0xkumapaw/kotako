@@ -102,8 +102,8 @@ describe("what a fish can do", () => {
     }
 
     expect(wordsOf(within, "section > p > span")).toStrictEqual([
-      "Swim with W A S D or the arrows. Drag to look round.",
-      "Swim with the stick. Drag the reef to look round.",
+      "Swim with W A S D, up with E and down with Q.",
+      "Swim with the stick, and up and down with the arrows.",
     ]);
     expect(names).toStrictEqual([
       "Follow Kotako",

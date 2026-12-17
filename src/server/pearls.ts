@@ -1,4 +1,4 @@
-import { fishAt, onMap } from "../world/fish.ts";
+import { fishAt, highAt, onMap } from "../world/fish.ts";
 import type { VisitorFish } from "../world/fish.ts";
 import type { WornHolder } from "../world/holder.ts";
 import { PLACES, PLACE_IDS } from "../world/map.ts";
@@ -6,6 +6,7 @@ import type { PlaceId, Point } from "../world/map.ts";
 import {
   PEARL_MESSAGE,
   PEARL_REACH,
+  PEARL_REACH_HIGH,
   PEARL_REST_DAYS,
   goingFrom,
   heatAt,
@@ -141,8 +142,15 @@ export const reached = <Found extends Pearl>(
   fish: VisitorFish,
   { at, kotako, since }: Span
 ): Found | null => {
-  const from = fishAt(fish, Math.max(since, fish.setOff), kotako);
+  const began = Math.max(since, fish.setOff);
+  const from = fishAt(fish, began, kotako);
   const to = fishAt(fish, at, kotako);
+
+  const high = Math.min(highAt(fish, began, kotako), highAt(fish, at, kotako));
+
+  if (high > PEARL_REACH_HIGH) {
+    return null;
+  }
 
   return (
     pearls.find((pearl) => nearestOn(from, to, pearl) <= PEARL_REACH) ?? null

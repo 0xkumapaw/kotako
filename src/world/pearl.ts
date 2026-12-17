@@ -25,6 +25,9 @@ export const PEARL_REST_DAYS = 7;
 /** How near a fish has to come to a pearl to have it, in map units. */
 export const PEARL_REACH = 6;
 
+/** How high over the sand a fish may be to have it, in metres: it has to come down to it. */
+export const PEARL_REACH_HIGH = 1.2;
+
 /** How near it has to be to see one, in map units. */
 export const PEARL_SEEN = 45;
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { readHeard } from "../../../src/client/live/fish-messages.ts";
 import type { Json } from "../../../src/server/json.ts";
-import { FISH_MESSAGE, YOU_MESSAGE } from "../../../src/world/fish.ts";
+import { FISH_MESSAGE, LOW, YOU_MESSAGE } from "../../../src/world/fish.ts";
 import type { VisitorFish } from "../../../src/world/fish.ts";
 import { WALLET_MESSAGE } from "../../../src/world/holder.ts";
 import { PEARL_MESSAGE } from "../../../src/world/pearl.ts";
@@ -15,12 +15,22 @@ const FISH: VisitorFish = {
   hue: 0.3,
   id: "fish-one",
   pattern: 2,
+  rise: { at: 0, from: 0, to: 0 },
   setOff: 30,
   to: { x: 3, y: 4 },
 };
 
 const fishSaying = (fish: readonly unknown[]): string =>
   JSON.stringify({ fish, type: FISH_MESSAGE });
+
+/** How a fish is read to be rising, from what was said of it. */
+const riseOf = (said: Json) => {
+  const heard = readHeard(
+    JSON.stringify({ fish: [{ ...FISH, rise: said }], type: FISH_MESSAGE })
+  );
+
+  return heard?.type === "fish" ? heard.fish[0]?.rise : null;
+};
 
 describe("what the server says of the fish", () => {
   it("is every fish, as it was sent", () => {
@@ -90,6 +100,14 @@ describe("what the server says of the fish", () => {
       type: "wallet",
       word: { holder: null, once: null, pass: null, why: null },
     });
+  });
+
+  it("is how a fish is rising, and down by the sand where nothing fit is said", () => {
+    const rise = { at: 9, from: 1, to: 4 };
+
+    expect(riseOf(rise)).toStrictEqual(rise);
+    expect(riseOf({ ...rise, to: "up" })).toStrictEqual(LOW);
+    expect(riseOf(null)).toStrictEqual(LOW);
   });
 
   it("is how a hunt for a pearl is going, with anything amiss left out", () => {

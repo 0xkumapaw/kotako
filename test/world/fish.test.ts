@@ -3,19 +3,24 @@ import { describe, expect, it } from "bun:test";
 import {
   FISH_SPEED,
   GESTURES,
+  HIGHEST,
+  RISE_SPEED,
   NEAR_KOTAKO,
   PATTERNS,
   besideKotako,
   colourOf,
   fishAt,
+  highAt,
   isGesture,
   isNearKotako,
   lookOf,
   nameOfFish,
   onMap,
+  risingTo,
+  roofAt,
 } from "../../src/world/fish.ts";
 import type { VisitorFish } from "../../src/world/fish.ts";
-import { MAP_HEIGHT, MAP_WIDTH } from "../../src/world/map.ts";
+import { MAP_HEIGHT, MAP_WIDTH, PLACES } from "../../src/world/map.ts";
 
 const KOTAKO = { x: 400, y: 300 };
 
@@ -28,6 +33,7 @@ const swimming = (fish: Partial<VisitorFish> = {}): VisitorFish => ({
   hue: 0.5,
   id: "fish-one",
   pattern: 0,
+  rise: { at: 0, from: 0, to: 0 },
   setOff: 1_000_000,
   to: { x: 200, y: 100 },
   ...fish,
@@ -37,6 +43,63 @@ describe("what a fish can do", () => {
   it("is one of four things, and nothing else", () => {
     expect(GESTURES.every(isGesture)).toBeTruthy();
     expect(isGesture("say")).toBeFalsy();
+  });
+});
+
+const rise = { at: 2_000_000, from: 1, to: 6 };
+
+/** How high a fish is so many seconds after it began to rise. */
+const at = (fish: VisitorFish, seconds: number): number =>
+  highAt(fish, rise.at + seconds * 1000, KOTAKO);
+
+describe("how high a fish is", () => {
+  it("goes from one height to another at its own speed, and stays there", () => {
+    const up = swimming({ rise });
+    const down = swimming({ rise: { ...rise, from: 6, to: 1 } });
+
+    expect([-5, 0, 1, 60].map((seconds) => at(up, seconds))).toStrictEqual([
+      1,
+      1,
+      1 + RISE_SPEED,
+      6,
+    ]);
+    expect([0, 1, 60].map((seconds) => at(down, seconds))).toStrictEqual([
+      6,
+      6 - RISE_SPEED,
+      1,
+    ]);
+  });
+
+  it("is nothing over the Shallows, whatever height it swam in at", () => {
+    const { shallows } = PLACES;
+    const high = { at: 0, from: HIGHEST, to: HIGHEST };
+    const over = swimming({ from: shallows, rise: high, to: shallows });
+
+    expect(roofAt(KOTAKO)).toBe(HIGHEST);
+    expect(roofAt(shallows)).toBe(0);
+    expect(at(over, 0)).toBe(0);
+  });
+
+  it("changes from where it is, to a height named or to none other", () => {
+    const up = swimming({ rise });
+    const now = 2_001_000;
+
+    expect(risingTo(up, now, KOTAKO, 0)).toStrictEqual({
+      at: now,
+      from: 1 + RISE_SPEED,
+      to: 0,
+    });
+    expect(risingTo(up, now, KOTAKO, null).to).toBe(1 + RISE_SPEED);
+  });
+
+  it("is too high to be with Kotako from well over its head", () => {
+    const over = { from: KOTAKO, to: KOTAKO };
+    const high = { at: 0, from: 7, to: 7 };
+
+    expect(isNearKotako(swimming(over), 0, KOTAKO)).toBeTruthy();
+    expect(
+      isNearKotako(swimming({ ...over, rise: high }), 0, KOTAKO)
+    ).toBeFalsy();
   });
 });
 

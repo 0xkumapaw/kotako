@@ -70,7 +70,8 @@ import { createSurface } from "./surface.ts";
 import { buildTerrain } from "./terrain.ts";
 import { createVisitors } from "./visitors.ts";
 import type { Ridden, VisitorView } from "./visitors.ts";
-import { createWhales } from "./whale.ts";
+import { keptClear } from "./whale-room.ts";
+import { createWhales, whalesAt } from "./whale.ts";
 import type { CalfPose, Whale } from "./whale.ts";
 import { createWind } from "./wind.ts";
 
@@ -692,13 +693,23 @@ export const createStage = (
     };
   };
 
-  const frame = (view: View, elapsed: number, ridden: Ridden | null): void => {
-    const framing = rig.frame(
+  const frame = (
+    view: View,
+    elapsed: number,
+    ridden: Ridden | null,
+    about: readonly Whale[]
+  ): void => {
+    const framed = rig.frame(
       roomOf(view) ?? subjectOf(view, ridden),
       elapsed,
       ground.heightAt,
       view.tide * TIDE_REACH
     );
+
+    const riding = ridden === null ? null : (view.visitors?.riding ?? null);
+
+    const framing =
+      riding === null ? framed : keptClear(framed, about, riding === "eyes");
 
     const field = fieldFor(camera.aspect);
     const lens = Math.max(field, Math.min(WIDEST, field + framing.wider));
@@ -788,10 +799,13 @@ export const createStage = (
       moveOver(elapsed);
       placeKotako(view, seconds, elapsed);
 
+      const about = whalesAt(seconds, view.hour, view.calf);
+
       const ridden = view.visitors
         ? visitors.update(view.visitors, seconds, looking.distance, {
             elapsed,
             looks: looking.looks,
+            whales: about,
           })
         : null;
 
@@ -799,7 +813,7 @@ export const createStage = (
       // The calf is set down before the camera is, which may be following it.
       calf = whales.update(seconds, view.hour, view.calf);
       followed = view.follows === "calf";
-      frame(view, elapsed, ridden);
+      frame(view, elapsed, ridden, about);
       const now = light(view, seconds);
 
       // How bright the day is, for what is not lit as the rest is.

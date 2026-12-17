@@ -97,7 +97,7 @@ export const Stick = ({ onPush }: StickProps) => {
   return (
     <div
       aria-hidden="true"
-      className={`relative grid size-32 touch-none place-items-center self-start select-none [--pane-round:999px] pointer-fine:hidden ${PANE}`}
+      className={`pointer-events-auto relative grid size-32 touch-none place-items-center select-none [--pane-round:999px] pointer-fine:hidden ${PANE}`}
       data-stick=""
       ref={pane}
     >

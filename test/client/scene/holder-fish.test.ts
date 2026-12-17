@@ -112,6 +112,7 @@ describe("a holder's fish", () => {
       hue: 0.4,
       id: "one",
       pattern: 1,
+      rise: { at: 0, from: 0, to: 0 },
       setOff: 0,
       to: { x: 0, y: 0 },
     };
