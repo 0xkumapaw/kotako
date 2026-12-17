@@ -145,9 +145,12 @@ let forgotten = 0;
  */
 const ask = async (viewer: Viewer, plant: PlantKind): Promise<Frame> => {
   await runInDurableObject(reef(), (agent: CreatureAgent) => {
-    // It forgets who asked when once a day, so it is sent from day to day.
+    // It forgets who asked when as a day turns, so it is told of another day
+    // and then of this one again. Left on the other, it would turn back by
+    // itself at its next tick, and forget in the middle of a test.
     forgotten += 1;
     agent.prune(Date.now() + forgotten * REAL_DAY_MS);
+    agent.prune(Date.now());
   });
 
   return await viewer.answerTo(PLANT_MESSAGE, {
