@@ -114,9 +114,9 @@ A release goes like this:
 
 1. A change that belongs in the changelog comes with a changeset, which is a small file saying what changed. `bun changeset` writes one.
 2. On every push to `main`, the Release workflow runs the checks. While there are changesets, it opens a pull request named **Version Packages**, or brings it up to date. That pull request bumps the version and writes `CHANGELOG.md`.
-3. Merging that pull request cuts the release. The workflow tags the version, writes the release on GitHub and runs the Deploy workflow, which builds the site and deploys the Worker. The build reads the releases back from GitHub, the new one among them, and they are [the changelog](/changelog).
+3. Merging that pull request cuts the release. The workflow tags the version and writes the release on GitHub. Where the repo has a variable `DEPLOY_ON_RELEASE` set to `true`, it then runs the Deploy workflow, which builds the site and deploys the Worker. A build reads the releases back from GitHub, the new one among them, and they are [the changelog](/changelog).
 
-A push to `main` that is not that merge deploys nothing. The Deploy workflow can also be run by hand, from the repo's Actions tab.
+Without that variable a release deploys nothing, which is how it is for `kotako.world`, as that [runs on a server of its own](/docs/running/own-server). A push to `main` that is not that merge never deploys. The Deploy workflow can also be run by hand, from the repo's Actions tab.
 
 To set it up for a Kotako of your own:
 
@@ -133,7 +133,7 @@ In the Cloudflare dashboard, create an API token from the **Edit Cloudflare Work
   </Step>
   <Step title="Give GitHub the token">
 
-Under the repo's _Settings > Secrets and variables > Actions_, add two repository secrets: `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_ACCOUNT_ID` with the ID of your account.
+Under the repo's _Settings > Secrets and variables > Actions_, add two repository secrets: `CLOUDFLARE_API_TOKEN`, and `CLOUDFLARE_ACCOUNT_ID` with the ID of your account. To deploy with each release, add a repository variable there too, on the _Variables_ tab: `DEPLOY_ON_RELEASE`, set to `true`.
 
   </Step>
   <Step title="Let the workflow open its pull request">

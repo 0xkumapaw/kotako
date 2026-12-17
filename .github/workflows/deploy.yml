@@ -1,8 +1,9 @@
 name: Deploy
 
 # Builds the site and deploys the Worker to Cloudflare. It runs from
-# release.yml once a release has been tagged, and by hand from the Actions
-# tab. A push to main does not deploy.
+# release.yml once a release has been tagged, where the repository's variable
+# DEPLOY_ON_RELEASE is "true", and by hand from the Actions tab. A push to main
+# does not deploy.
 #
 # It needs two repository secrets, CLOUDFLARE_API_TOKEN and
 # CLOUDFLARE_ACCOUNT_ID, and a Worker that has been deployed once by hand,

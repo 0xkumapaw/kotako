@@ -3,8 +3,9 @@ name: Release
 # Runs on every push to main, and does one of two things. While there are
 # changesets, it opens the Version Packages pull request, or brings it up to
 # date. Once that pull request has been merged, it tags the new version,
-# writes its release on GitHub, and deploys. Nothing else deploys: a push to
-# main that is not that merge ships nothing.
+# and writes its release on GitHub. It deploys to Cloudflare as well only
+# where the repository's variable DEPLOY_ON_RELEASE is "true", which it is not
+# for kotako.world: that runs on a server of its own.
 #
 # The checks are a job of their own, which can write nothing. Only the job
 # that opens the pull request and tags the release may write to the
@@ -104,11 +105,12 @@ jobs:
           version-script: bun run changeset:version
           publish-script: bun run changeset:publish
 
-  # The only deploy that happens by itself: once a version has been tagged.
+  # The only deploy that happens by itself: once a version has been tagged,
+  # and only where the repository asks for it with DEPLOY_ON_RELEASE.
   # It is handed the two secrets it deploys with, by name, and no others.
   deploy:
     needs: release
-    if: needs.release.outputs.published == 'true'
+    if: needs.release.outputs.published == 'true' && vars.DEPLOY_ON_RELEASE == 'true'
     uses: ./.github/workflows/deploy.yml
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
