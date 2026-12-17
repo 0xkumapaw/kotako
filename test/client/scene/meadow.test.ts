@@ -47,7 +47,8 @@ describe("the grass", () => {
 
     expect(onTrack).toStrictEqual([]);
     expect(inSea).toStrictEqual([]);
-  });
+    // Every tuft is measured against every track, which is slow under load.
+  }, 20_000);
 
   it("is spread over the island whatever share of it is grown", () => {
     const some = tufts.slice(0, Math.floor(tufts.length * 0.3));

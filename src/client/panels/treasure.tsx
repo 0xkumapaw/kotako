@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import {
   AGE_DAYS,
   HOLDER_KINDS,
@@ -15,6 +17,7 @@ import type { CoinOnReef, CoinPearls } from "../../world/viewer.ts";
 import { describeSol, shellAddress } from "../gifts/words.ts";
 import { usePage } from "../live/use-page.ts";
 import { Note } from "../shell.tsx";
+import { SIDE, SWITCH } from "./diary.tsx";
 import { Count, Heading, Intro, Rule, SMALL } from "./page.tsx";
 import type { PageProps } from "./page.tsx";
 
@@ -282,15 +285,113 @@ const Ledger = () => {
   );
 };
 
+/** The two sides of the page, by what their keys say. */
+const SIDES = ["The coin", "Holders"] as const;
+
+type Side = (typeof SIDES)[number];
+
+interface SidesProps {
+  side: Side;
+  onSide: (side: Side) => void;
+}
+
+/** The switch between the coin and who holds it, as the diary's is drawn. */
+const Sides = ({ side, onSide }: SidesProps) => (
+  <div className={SWITCH} data-switch="treasure">
+    {SIDES.map((each) => (
+      <button
+        aria-pressed={each === side}
+        className={SIDE}
+        key={each}
+        onClick={() => {
+          onSide(each);
+        }}
+        type="button"
+      >
+        {each}
+      </button>
+    ))}
+  </div>
+);
+
+/** The treasury, on a reef where it is not the wallet shells are sent from. */
+const Treasury = ({ coin }: HeldProps) =>
+  coin.treasuryAddress === null ||
+  coin.treasuryAddress === coin.shell?.from ? null : (
+    <section aria-labelledby="treasury" className="flex flex-col gap-1.5">
+      <Heading id="treasury">The treasury</Heading>
+      <Holdings coin={coin} />
+      <Address
+        address={coin.treasuryAddress}
+        href={`${EXPLORER}/account/${coin.treasuryAddress}`}
+        what="The treasury"
+      />
+    </section>
+  );
+
+interface ShellsProps {
+  shell: NonNullable<CoinOnReef["shell"]>;
+  /** Whether the wallet they are sent from is the treasury. */
+  treasury: boolean;
+}
+
+/** What is sent back for a kept gift, from where, and each one sent. */
+const Shells = ({ shell, treasury }: ShellsProps) => (
+  <>
+    <section aria-labelledby="shell" className="flex flex-col gap-1.5">
+      <Heading id="shell">A shell for a kept gift</Heading>
+      <p className={`${SMALL} text-ink/85`}>
+        Leave Kotako a note or a picture with a Solana address, and if Kotako
+        keeps it, {describeSol(shell.sol)} is sent to that address, while the
+        day&rsquo;s shells last. They are sent by a rule Kotako has no part in,
+        from {treasury ? "the treasury, " : ""}a wallet that holds only what is
+        to be given away:
+      </p>
+      <Address
+        address={shell.from}
+        href={`${EXPLORER}/account/${shell.from}`}
+        what={treasury ? "The treasury" : "The wallet shells are sent from"}
+      />
+    </section>
+    <Ledger />
+  </>
+);
+
+/** What there is to say of the coin, but for who holds it. */
+const About = ({ coin }: HeldProps) => (
+  <>
+    <section aria-labelledby="coin" className="flex flex-col gap-1.5">
+      <Heading id="coin">The coin</Heading>
+      <Address
+        address={coin.mint}
+        href={`${EXPLORER}/token/${coin.mint}`}
+        what="The coin"
+      />
+    </section>
+    <Treasury coin={coin} />
+    <Swimming />
+    {coin.pearls ? <Hunt pearls={coin.pearls} /> : null}
+    {coin.shell === null ? null : (
+      <Shells
+        shell={coin.shell}
+        treasury={coin.shell.from === coin.treasuryAddress}
+      />
+    )}
+  </>
+);
+
 export type TreasureProps = Pick<PageProps, "coin">;
 
 /**
- * The page on Kotako's coin: its address, what the treasury holds, who
- * holds the most of it, what a holder may swim as, the pearl hunt and, on a
- * reef that sends shells, each shell it has sent. All of it is what anyone may read on Solana, and the page only
- * shows it: nothing on it buys, sells or sends anything.
+ * The page on Kotako's coin, in two sides. The first is its address, the
+ * treasury, what a holder may swim as, the pearl hunt and, on a reef that
+ * sends shells, each shell it has sent. The second is who holds the most of
+ * it. All of it is what anyone may read on Solana, and the page only shows
+ * it: nothing on it buys, sells or sends anything.
  */
 export const Treasure = ({ coin }: TreasureProps) => {
+  const [side, setSide] = useState<Side>("The coin");
+
   if (coin === null) {
     return <Note>Nothing is known of a coin on this reef yet.</Note>;
   }
@@ -302,50 +403,8 @@ export const Treasure = ({ coin }: TreasureProps) => {
         reef reads what anyone may read about it, every few minutes, and shows
         it here.
       </Intro>
-      <section aria-labelledby="coin" className="flex flex-col gap-1.5">
-        <Heading id="coin">The coin</Heading>
-        <Address
-          address={coin.mint}
-          href={`${EXPLORER}/token/${coin.mint}`}
-          what="The coin"
-        />
-      </section>
-      {coin.treasuryAddress === null ? null : (
-        <section aria-labelledby="treasury" className="flex flex-col gap-1.5">
-          <Heading id="treasury">The treasury</Heading>
-          <p className={`${SMALL} text-ink/85`}>
-            The wallet the coin&rsquo;s fees go to. They pay for Kotako&rsquo;s
-            mind and refill the wallet shells are sent from.
-          </p>
-          <Holdings coin={coin} />
-          <Address
-            address={coin.treasuryAddress}
-            href={`${EXPLORER}/account/${coin.treasuryAddress}`}
-            what="The treasury"
-          />
-        </section>
-      )}
-      <Holders coin={coin} />
-      <Swimming />
-      {coin.pearls ? <Hunt pearls={coin.pearls} /> : null}
-      {coin.shell === null ? null : (
-        <section aria-labelledby="shell" className="flex flex-col gap-1.5">
-          <Heading id="shell">A shell for a kept gift</Heading>
-          <p className={`${SMALL} text-ink/85`}>
-            Leave Kotako a note or a picture with a Solana address, and if
-            Kotako keeps it, {describeSol(coin.shell.sol)} is sent to that
-            address, while the day&rsquo;s shells last. They are sent by a rule
-            Kotako has no part in, from a wallet that holds only what is to be
-            given away:
-          </p>
-          <Address
-            address={coin.shell.from}
-            href={`${EXPLORER}/account/${coin.shell.from}`}
-            what="The wallet shells are sent from"
-          />
-        </section>
-      )}
-      {coin.shell === null ? null : <Ledger />}
+      <Sides onSide={setSide} side={side} />
+      {side === "Holders" ? <Holders coin={coin} /> : <About coin={coin} />}
       <Rule />
       <p className={`${SMALL} text-ink/70`}>
         Kotako is told none of this, and will never say what the coin is worth.

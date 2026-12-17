@@ -92,9 +92,10 @@
     "X_HANDLE": "kotakoworld",
     // Kotako's coin on Solana, which the picture is drawn from: a fish to
     // each of its largest holders, and a chest for the treasury. Both are
-    // public addresses. With the mint left empty the reef has no coin.
+    // public addresses. The treasury here is the wallet shells and pearls
+    // are sent from. With the mint left empty the reef has no coin.
     "COIN_MINT": "82sxdXNCc8dN7xeUNLxbbeNMnAg2NRi57oVxPEjspump",
-    "COIN_TREASURY": "C3b93fQLAaAiZF6s51jg2GS7CRp5zCfmk86N2Bzocto",
+    "COIN_TREASURY": "41vkpcGWXHofAs57kXwJWVz468tnKoziRugErsVamPwd",
     // Where Solana is asked. The public server answers for the treasury and
     // refuses to say who holds a coin, so a reef that wants its holders
     // sets a server of its own in `.dev.vars`, or as a secret: such an

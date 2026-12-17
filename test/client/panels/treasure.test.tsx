@@ -9,8 +9,15 @@ import {
 import type { ShellsPage } from "../../../src/world/pages.ts";
 import type { CoinOnReef } from "../../../src/world/viewer.ts";
 import { named, wordsOf } from "../hud/on-the-page.ts";
-import { asked, draw, settle, withPage } from "../page.ts";
-import { addressOf, keep, keepFailing, keepWaiting, part } from "./almanac.ts";
+import { asked, draw, press, settle, withPage } from "../page.ts";
+import {
+  addressOf,
+  button,
+  keep,
+  keepFailing,
+  keepWaiting,
+  part,
+} from "./almanac.ts";
 
 withPage();
 
@@ -133,14 +140,28 @@ describe("the page on Kotako's coin", () => {
 
     expect(wordsOf(within, "h3")).toStrictEqual([
       "The coin",
-      "Who holds the most",
       "Swim as a holder",
     ]);
     expect(wordsOf(within, "code")).toStrictEqual([MINT]);
   });
 
+  it("opens on the coin, with who holds it on a side of its own", async () => {
+    const within = await draw(<Treasure coin={READ} />);
+    const first = wordsOf(within, "h3");
+    await press(button(within, "Holders"));
+    const second = wordsOf(within, "h3");
+    const pressed = button(within, "Holders").getAttribute("aria-pressed");
+    await press(button(within, "The coin"));
+
+    expect(first).not.toContain("Who holds the most");
+    expect(second).toStrictEqual(["Who holds the most"]);
+    expect(pressed).toBe("true");
+    expect(wordsOf(within, "h3")).toStrictEqual(first);
+  });
+
   it("lists who holds the most, biggest first, by the start of each address", async () => {
     const within = await draw(<Treasure coin={READ} />);
+    await press(button(within, "Holders"));
 
     expect(wordsOf(within, "ol > li")).toStrictEqual([
       "BenBenBe…5.12%",
@@ -150,6 +171,7 @@ describe("the page on Kotako's coin", () => {
 
   it("says nobody has been read while nobody has", async () => {
     const within = await draw(<Treasure coin={UNREAD} />);
+    await press(button(within, "Holders"));
 
     expect(wordsOf(within, "ol > li")).toStrictEqual([]);
     expect(wordsOf(within, "p")).toContain(
@@ -188,6 +210,25 @@ describe("the page on Kotako's coin", () => {
     expect(within.textContent).toContain("0.005 SOL is sent");
     expect(link.getAttribute("href")).toBe(
       `https://solscan.io/account/${from}`
+    );
+  });
+
+  it("gives the treasury once, where shells are sent from it", async () => {
+    keepWaiting();
+
+    const within = await draw(
+      <Treasure coin={{ ...READ, shell: { from: TREASURY, sol: 0.02 } }} />
+    );
+
+    const link = named(within, "The treasury on Solscan, in a new tab");
+
+    expect(wordsOf(within, "h3")).not.toContain("The treasury");
+    expect(wordsOf(within, "code")).toStrictEqual([MINT, TREASURY]);
+    expect(part(within, "A shell for a kept gift").textContent).toContain(
+      "from the treasury, a wallet that holds only what is to be given away"
+    );
+    expect(link.getAttribute("href")).toBe(
+      `https://solscan.io/account/${TREASURY}`
     );
   });
 

@@ -191,10 +191,10 @@ const Entry = ({ entry, day, onCard }: EntryProps) => {
 };
 
 /** The outside of a switch with two sides, and one side of it. */
-const SWITCH =
+export const SWITCH =
   "border-ink flex w-fit rounded-[0.5rem_0.9rem_0.6rem_1rem] border-2 p-0.5";
 
-const SIDE =
+export const SIDE =
   "text-ink/70 hover:text-ink aria-pressed:bg-ink aria-pressed:text-foam rounded-[0.35rem_0.7rem_0.4rem_0.8rem] px-3.5 py-0.5 text-base/7 font-bold sm:text-sm/6";
 
 interface WhoseProps {

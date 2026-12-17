@@ -21,15 +21,15 @@ Three settings in `wrangler.jsonc` turn it on:
 
 ```jsonc title="wrangler.jsonc"
 "COIN_MINT": "82sxdXNCc8dN7xeUNLxbbeNMnAg2NRi57oVxPEjspump",
-"COIN_TREASURY": "C3b93fQLAaAiZF6s51jg2GS7CRp5zCfmk86N2Bzocto",
+"COIN_TREASURY": "41vkpcGWXHofAs57kXwJWVz468tnKoziRugErsVamPwd",
 "SOLANA_RPC_URL": "https://api.mainnet-beta.solana.com",
 ```
 
 - **`COIN_MINT`** is the coin's address. The one in the repo is the coin of `kotako.world`. Replace it with your own, or leave it empty for a reef with no coin.
-- **`COIN_TREASURY`** is the address of the wallet whose holdings are shown as the treasury. Leave it empty and no treasury is read.
+- **`COIN_TREASURY`** is the address of the wallet whose holdings are shown as the treasury. On `kotako.world` it is [the wallet shells are sent from](#the-wallet-shells-are-sent-from), and the page on the coin then names it there, with no part of its own for what it holds. Leave it empty and no treasury is read.
 - **`SOLANA_RPC_URL`** is where Solana is asked.
 
-All three are public addresses. The treasury's private key belongs nowhere on the server: the reef only reads what the treasury holds.
+All three are public addresses. Reading what the treasury holds needs no key. If yours is not the wallet shells are sent from, its private key belongs nowhere on the server.
 
 ### A server that will say who holds it
 
@@ -81,7 +81,7 @@ A visitor who [leaves a gift](/docs/mind/gifts) can give an address on Solana wi
 
 ### The wallet shells are sent from
 
-Shells come from a wallet of their own, which should hold only what may be given away. It is not the treasury, and the treasury's key is never needed.
+Shells come from a wallet made for giving, which should hold only what may be given away, as its secret is kept on the server. It can be named as the treasury, as it is on `kotako.world`, or the treasury can be another wallet, whose key is never needed.
 
 ```sh
 bun run shell-wallet
