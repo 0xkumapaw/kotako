@@ -12,6 +12,7 @@ import type { LucideIcon } from "lucide-react";
 import { DOCS, PANELS } from "../routes.ts";
 import type { Panel, PanelId } from "../routes.ts";
 import { CodeLink } from "./code-link.tsx";
+import { LettersLink } from "./letters-link.tsx";
 import { PANE, SLOT, SLOT_ICON, SLOT_NAME } from "./surface.ts";
 import { Tip } from "./tip.tsx";
 import { isForBrowser } from "./use-panel.ts";
@@ -111,8 +112,9 @@ interface MenuProps {
  * it over the reef, and the one whose page is open stays marked. The way to
  * the gifts has how many are on the doorstep at its corner, and the one to
  * the treasure is there only on a reef with a coin. After a fine line come
- * the three that are apart from the reef and open in a tab of the browser's:
- * the docs, Kotako's code on GitHub and its account on X.
+ * the four that are apart from the reef and open in a tab of the browser's:
+ * the docs, the post office that has Kotako's letters, Kotako's code on
+ * GitHub and its account on X.
  */
 export const Menu = ({ open, onOpen, waiting, coin }: MenuProps) => (
   <nav
@@ -146,6 +148,7 @@ export const Menu = ({ open, onOpen, waiting, coin }: MenuProps) => (
         <Tip side="above">{DOCS.label}</Tip>
       </div>
     </div>
+    <LettersLink />
     <CodeLink />
     <XLink />
   </nav>

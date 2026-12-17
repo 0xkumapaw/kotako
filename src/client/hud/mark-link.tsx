@@ -4,7 +4,7 @@ import { Tip } from "./tip.tsx";
 interface MarkLinkProps {
   label: string;
   href: string;
-  /** Somebody else's own mark, as one path on a square of 24. */
+  /** What stands for the place, most often its own mark, as one path on a square of 24. */
   mark: string;
   /** Whether it is the last thing in the row, where its tip has no room beyond it. */
   last?: boolean;
@@ -14,8 +14,8 @@ interface MarkLinkProps {
  * A way to somewhere that is not the reef's, in the row along the foot of
  * the screen. It opens in a tab of the browser's. The mark of the place names
  * it, so it has no other name written on it. The icons everywhere else are
- * drawn in line and a mark is printed solid, since it is somebody else's and
- * is left as they drew it.
+ * drawn in line and a mark is printed solid: GitHub's and X's are somebody
+ * else's and are left as they drew them, and the envelope is made to match.
  */
 export const MarkLink = ({
   label,

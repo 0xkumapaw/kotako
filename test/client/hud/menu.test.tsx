@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
 import { Menu } from "../../../src/client/hud/menu.tsx";
-import { ACCOUNT, CODE } from "../../../src/client/routes.ts";
+import { ACCOUNT, CODE, LETTERS } from "../../../src/client/routes.ts";
 import type { PanelId } from "../../../src/client/routes.ts";
 import { draw, withPage } from "../page.ts";
 import { click, named, wordsOf } from "./on-the-page.ts";
@@ -24,7 +24,7 @@ describe("the bar of slots along the foot, to the pages", () => {
     opened.length = 0;
   });
 
-  it("has a way to each page, then to the docs, its code and its account on X", async () => {
+  it("has a way to each page, then to the docs, its letters, its code and its account on X", async () => {
     const within = await draw(
       <Menu coin={false} onOpen={onOpen} open={null} waiting={0} />
     );
@@ -38,6 +38,7 @@ describe("the bar of slots along the foot, to the pages", () => {
       "Gifts at /gifts",
       "Brain at /brain",
       "Docs, in a new tab at /docs",
+      `Letters at the post office, in a new tab at ${LETTERS.href}`,
       `Code on GitHub, in a new tab at ${CODE.href}`,
       `Kotako on X, in a new tab at ${ACCOUNT.href}`,
     ]);
@@ -100,13 +101,14 @@ describe("the bar of slots along the foot, to the pages", () => {
       "Gifts",
       "Brain",
       "Docs",
+      "Letters at the post office",
       "Code on GitHub",
       "Kotako on X",
     ]);
     expect(new Set(sides)).toStrictEqual(new Set(["above"]));
   });
 
-  it("writes each slot's name under its picture, but for GitHub and X, which their marks name", async () => {
+  it("writes each slot's name under its picture, but for the letters, GitHub and X, which their marks name", async () => {
     const within = await draw(
       <Menu coin={false} onOpen={onOpen} open={null} waiting={0} />
     );
@@ -122,6 +124,7 @@ describe("the bar of slots along the foot, to the pages", () => {
       "Gifts",
       "Brain",
       "Docs",
+      "",
       "",
       "",
     ]);

@@ -36,6 +36,15 @@ export const CODE = {
   label: "Code on GitHub",
 } as const;
 
+/**
+ * The post office Kotako's letters go through, where anyone can read what
+ * Kotako and the other creatures on its roster have written to each other.
+ */
+export const LETTERS = {
+  href: "https://mail.pikku.world",
+  label: "Letters at the post office",
+} as const;
+
 /** Pages that have an address and no place in the menu. */
 const UNLISTED = [{ href: "/admin", id: "admin" }] as const;
 
