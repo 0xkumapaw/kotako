@@ -628,10 +628,11 @@ describe("the pocket as Kotako is told of it", () => {
   };
 
   it("is what is loose and what is held, anywhere but at the Pass", () => {
-    expect(pocketSeen(state, SETTINGS, null)).toEqual({
+    expect(pocketSeen(state, SETTINGS, null, false)).toEqual({
       held: [
         { cost: 0.25, floor: 20, shell: "pink whelk", target: 60, worth: 0.5 },
       ],
+      looked: false,
       loose: 4,
       turtle: null,
       worth: 4.5,
@@ -639,10 +640,12 @@ describe("the pocket as Kotako is told of it", () => {
   });
 
   it("has the turtle and what it carries, at the Pass, with no name but the shell's", () => {
-    const seen = pocketSeen(state, SETTINGS, {
-      readyInSeconds: 90,
-      tradesToday: 1,
-    });
+    const seen = pocketSeen(
+      state,
+      SETTINGS,
+      { readyInSeconds: 90, tradesToday: 1 },
+      true
+    );
 
     expect(seen.turtle).toEqual({
       light: false,
@@ -668,10 +671,12 @@ describe("the pocket as Kotako is told of it", () => {
   });
 
   it("says when the pocket is too light, and when the day's swaps are done", () => {
-    const light = pocketSeen(newPocket(SOL / 2), SETTINGS, {
-      readyInSeconds: 0,
-      tradesToday: 9,
-    });
+    const light = pocketSeen(
+      newPocket(SOL / 2),
+      SETTINGS,
+      { readyInSeconds: 0, tradesToday: 9 },
+      true
+    );
 
     expect(light.turtle).toMatchObject({
       light: true,

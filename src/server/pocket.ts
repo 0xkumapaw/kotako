@@ -665,7 +665,8 @@ export interface AtTurtle {
 export const pocketSeen = (
   state: PocketState,
   settings: PocketSettings,
-  turtle: AtTurtle | null
+  turtle: AtTurtle | null,
+  looked: boolean
 ): PocketSeen => ({
   held: state.holdings.map(({ cost, floor, shell, target, worth }) => ({
     cost: sandDollars(cost),
@@ -674,6 +675,7 @@ export const pocketSeen = (
     target,
     worth: sandDollars(worth),
   })),
+  looked,
   loose: sandDollars(state.lamports),
   turtle:
     turtle === null

@@ -4,6 +4,7 @@ import type { Activity } from "../../src/world/activities.ts";
 import { DAY_MS, HOUR, MINUTE } from "../../src/world/clock.ts";
 import {
   describeDoing,
+  describeArrival,
   describeDone,
   describeSeen,
   describeEnergy,
@@ -35,6 +36,7 @@ describe("describing what Kotako is doing", () => {
     expect(placeOf(walk).id).toBe("dropoff");
     expect(describeDoing(walk)).toBe("Swimming to the Drop-off");
     expect(describeDone(walk)).toBe("Kotako reached the Drop-off.");
+    expect(describeDone(walk)).toBe(describeArrival("dropoff"));
   });
 
   it("names the place where anything else happens", () => {

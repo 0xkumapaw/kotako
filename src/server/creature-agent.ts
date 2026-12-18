@@ -42,7 +42,7 @@ import {
   dayNumber,
   poseAt,
 } from "../world/creature.ts";
-import { describeDoing } from "../world/describe.ts";
+import { describeArrival, describeDoing } from "../world/describe.ts";
 import { energyOf, moodOf } from "../world/feelings.ts";
 import {
   FISH_MESSAGE,
@@ -638,6 +638,9 @@ import {
 } from "./x.ts";
 
 /** How often the loop checks whether a heartbeat is due, in seconds. */
+/** What is written down when Kotako comes to where the turtle swaps. */
+const AT_THE_TURTLE = describeArrival(TRADE_PLACE);
+
 const TICK_SECONDS = 2;
 
 /** How long a fish's id is. */
@@ -3278,7 +3281,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   /** The pocket as Kotako finds it on a turn, or null on a reef with none. */
   #pocketFor(
     { at, day, landmark, place }: Observation,
-    { cooldowns }: Pick<World, "cooldowns">
+    { cooldowns, creature }: Pick<World, "cooldowns" | "creature">
   ): Observation["pocket"] {
     const settings = this.#pocketSettings();
 
@@ -3286,10 +3289,20 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       return null;
     }
 
+    const there = place === TRADE_PLACE && landmark === null;
+
+    // Kotako has looked in on the turtle today if it is with it now, or has
+    // come to the Pass since the day began: every arrival is written down.
+    const looked =
+      there ||
+      eventsBetween(this.#sql, dayBeganAt(creature, day), at + 1).some(
+        ({ kind, text }) => kind === "arrived" && text === AT_THE_TURTLE
+      );
+
     return pocketSeen(
       this.#pocket(settings),
       settings,
-      place === TRADE_PLACE && landmark === null
+      there
         ? {
             readyInSeconds: Math.max(
               0,
@@ -3297,7 +3310,8 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
             ),
             tradesToday: tradesAskedOn(this.#sql, day),
           }
-        : null
+        : null,
+      looked
     );
   }
 

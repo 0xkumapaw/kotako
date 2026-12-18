@@ -59,6 +59,7 @@ const pocket = (change: Partial<PocketSeen> = {}): PocketSeen => ({
   held: [
     { cost: 0.25, floor: 20, shell: "pink whelk", target: 60, worth: 0.31 },
   ],
+  looked: true,
   loose: 4.25,
   turtle: null,
   worth: 5.1,
@@ -90,7 +91,7 @@ describe("the pocket, as the mind is told of it at the start", () => {
       "You have a pocket: a fold under your mantle with sand dollars in it. You came by 5 of them, and there will never be any more."
     );
     expect(told).toContain(
-      "Swap well, which mostly means seldom. On most visits the right thing is to buy nothing, and you can make 4 swaps a day at the very most."
+      "Swap well. The sand dollars are there to be used, so go and see the turtle most days: what it carries, and what each shell is worth, keep changing. A visit need not end in a swap, and you can make 4 swaps a day at the very most."
     );
     expect(told).toContain(
       "Before you buy, settle where you would be wrong and where you would have enough, and set the floor and the target there"
@@ -210,6 +211,14 @@ describe("the pocket, as the mind is told of it each turn", () => {
     );
     expect(linesOf(pocket({ held: [], loose: 5, worth: 5 }))).toContain(
       `Your pocket: 5 sand dollars loose, and no shells. The turtle swaps at ${TRADE_PLACE}.`
+    );
+  });
+
+  it("says so when Kotako has not been to see the turtle today", () => {
+    expect(
+      linesOf(pocket({ held: [], looked: false, loose: 5, worth: 5 }))
+    ).toContain(
+      `Your pocket: 5 sand dollars loose, and no shells. The turtle swaps at ${TRADE_PLACE}, and you have not been to see what it carries today.`
     );
   });
 

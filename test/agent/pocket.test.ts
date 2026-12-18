@@ -418,6 +418,38 @@ describe("Kotako's pocket", () => {
     expect(JSON.stringify(seen.observations[1]?.pocket)).not.toContain("COW");
   });
 
+  it("is told whether it has been to see the turtle today, wherever it has gone since", async () => {
+    const seen = nothingSeen();
+
+    await runInDurableObject(
+      env.CreatureAgent.getByName("a-look-at-the-turtle"),
+      async (agent: CreatureAgent, state) => {
+        const ten = await beginWith(
+          agent,
+          state.storage.sql,
+          marketOf(coin("COW")),
+          // It crawls to the Pass, and then home again.
+          trader(seen, () => [{ place: "den", type: "go_to" }])
+        );
+
+        await agent.beatAt(ten);
+        await agent.beatAt(ten + WALK_MS);
+        await agent.beatAt(ten + 2 * WALK_MS);
+      }
+    );
+
+    expect(
+      seen.observations.map(({ place, pocket }) => [
+        place === TRADE_PLACE,
+        pocket?.looked,
+      ])
+    ).toStrictEqual([
+      [false, false],
+      [true, true],
+      [false, true],
+    ]);
+  });
+
   it("has the turtle take a shell back at its floor or its target, unasked", async () => {
     const seen = nothingSeen();
     const market = marketOf(coin("COW"), coin("EEL"));

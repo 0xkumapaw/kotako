@@ -6,7 +6,7 @@ import type { DayPhase } from "./clock.ts";
 import { AT_SPOT, FIRST_HOME, MOUNTED, clothName, wear } from "./home.ts";
 import type { Displayed } from "./home.ts";
 import { LANDMARKS } from "./landmarks.ts";
-import type { Place } from "./map.ts";
+import type { Place, PlaceId } from "./map.ts";
 import { PLACES } from "./map.ts";
 import { sightOf } from "./sights.ts";
 import { lookAbout, lookAround } from "./surroundings.ts";
@@ -43,6 +43,9 @@ const DOING: Readonly<Record<ActivityKind, Telling<string>>> = {
   writing: (place) => `Writing a letter in ink at ${place}`,
 };
 
+/** What is written down when a walk ends, by the name of where it ends. */
+const reached = (name: string): string => `Kotako reached ${name}.`;
+
 const DID: Readonly<Record<ActivityKind, Telling<string | null>>> = {
   browsing: (place) => `Kotako turned away from the panel at ${place}.`,
   soak: (place) => `Kotako had a long soak at ${place}.`,
@@ -61,7 +64,7 @@ const DID: Readonly<Record<ActivityKind, Telling<string | null>>> = {
   trading: (place) => `Kotako looked over shells with the turtle at ${place}.`,
   thinking: (place) => `Kotako sat and had a long think at ${place}.`,
   waiting: () => null,
-  walking: (place) => `Kotako reached ${place}.`,
+  walking: (place) => reached(place),
   wandering: (place) => `Kotako had a wander round ${place}.`,
   watching: (place, animals) => `Kotako sat with the ${animals} at ${place}.`,
   with_calf: (place) =>
@@ -69,6 +72,13 @@ const DID: Readonly<Record<ActivityKind, Telling<string | null>>> = {
   with_fish: (place) => `Kotako played with the visiting fish at ${place}.`,
   writing: (place) => `Kotako finished a letter at ${place}.`,
 };
+
+/**
+ * What is written down when a walk ends at a place. It is asked for by the
+ * place too, by whoever has to find an arrival again among what was written.
+ */
+export const describeArrival = (place: PlaceId): string =>
+  reached(PLACES[place].name);
 
 /** The place an activity is about: where it happens, or where a walk ends. */
 export const placeOf = (activity: Activity): Place =>

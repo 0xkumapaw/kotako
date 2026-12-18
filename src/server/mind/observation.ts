@@ -243,6 +243,8 @@ export interface PocketSeen {
   /** Everything it comes to. */
   worth: number;
   held: ShellSeen[];
+  /** Whether Kotako has been to the Pass today, where the turtle is. */
+  looked: boolean;
   /** Null anywhere but at the Pass. */
   turtle: TurtleSeen | null;
 }
