@@ -219,6 +219,7 @@ const MAY_BE_LEFT_OUT = [
   "SHELL_WALLET_SECRET_KEY",
   "DEEPSEEK_API_KEY",
   "MAIL_KEY",
+  "JUPITER_API_KEY",
 ];
 
 /** The names set in a file of settings, one to a line. */
