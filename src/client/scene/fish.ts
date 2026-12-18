@@ -327,22 +327,28 @@ export const place = (
   const south = Math.sin(heading);
   const east = Math.cos(heading);
 
+  // Every corner of every fish comes through here in every frame, so the
+  // sums a corner has no part in are left out: a fish with no wings has no
+  // beat to work out, and ahead of its middle it has no wave.
+  const winged = flaps !== 0;
+
   for (let corner = 0; corner < still.length; corner += 3) {
     const along = still[corner] ?? 0;
-    const out = Math.abs(still[corner + 2] ?? 0);
+    const side = still[corner + 2] ?? 0;
+    const out = Math.abs(side);
 
     // A wing beats more the further out it is, and its tip comes after.
     const high =
-      (still[corner + 1] ?? 0) + flaps * out * Math.sin(stroke - out);
+      (still[corner + 1] ?? 0) +
+      (winged ? flaps * out * Math.sin(stroke - out) : 0);
 
     // The wave grows from nothing at the nose to its whole swing at the tail.
-    const back = clamp(0.5 - along / long, 0, 1);
+    const back = winged ? 0 : clamp(0.5 - along / long, 0, 1);
 
     const aside =
-      (still[corner + 2] ?? 0) +
-      (flaps === 0
-        ? long * SWING * back * back * Math.sin(stroke - back * WAVE)
-        : 0);
+      back === 0
+        ? side
+        : side + long * SWING * back * back * Math.sin(stroke - back * WAVE);
 
     const forward = (along * level - high * up) * size;
     const index = from + corner;
@@ -367,7 +373,10 @@ export const face = (positions: Float32Array, normals: Float32Array): void => {
     const nx = uy * vz - uz * vy;
     const ny = uz * vx - ux * vz;
     const nz = ux * vy - uy * vx;
-    const length = Math.hypot(nx, ny, nz) || 1;
+    // Every facet of every fish in every frame: the root is taken plainly,
+    // which is several times quicker than asking for the length.
+    const squared = nx * nx + ny * ny + nz * nz;
+    const length = Math.sqrt(squared) || 1;
 
     for (let corner = 0; corner < 9; corner += 3) {
       normals[facet + corner] = nx / length;

@@ -462,13 +462,30 @@ export interface BlobLook {
 /** Corners this close together are the same corner. */
 const SNAP = 1000;
 
+/** The corners of the ball a lump is cut from, at each fineness asked for. */
+const BALLS = new Map<number, ReturnType<BufferGeometry["getAttribute"]>>();
+
+/**
+ * The ball a lump of a fineness is cut from. There are thousands of lumps
+ * on the reef and only a few finenesses, so each ball is made the once.
+ */
+const ballOf = (detail: number): ReturnType<BufferGeometry["getAttribute"]> => {
+  const made =
+    BALLS.get(detail) ??
+    new IcosahedronGeometry(1, detail).getAttribute("position");
+
+  BALLS.set(detail, made);
+
+  return made;
+};
+
 /** A rough lump with broad facets: a boulder, the crown of a tree. */
 export const blob = (
   into: Form,
   [x, y, z]: Vec,
   { radius, detail = 0, roughness = 0.12, seed, colour }: BlobLook
 ): void => {
-  const ball = new IcosahedronGeometry(1, detail).getAttribute("position");
+  const ball = ballOf(detail);
 
   const cornerAt = (index: number): Vec => {
     const px = ball.getX(index);

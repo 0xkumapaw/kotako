@@ -42,18 +42,19 @@ export const roundedLoop = (corners: readonly Point[]): Point[] => {
 /** Whether a point is inside a closed loop of points. */
 export const isInside = (loop: readonly Point[], point: Point): boolean => {
   let inside = false;
+  // The loop is closed, so the point before the first is the last.
+  let b = loop.at(-1);
 
-  for (const [index, a] of loop.entries()) {
-    // The loop is closed, so the point before the first is the last.
-    const b = loop.at(index - 1) ?? a;
-    const straddles = a.y > point.y !== b.y > point.y;
-
+  for (const a of loop) {
     if (
-      straddles &&
+      b &&
+      a.y > point.y !== b.y > point.y &&
       point.x < ((b.x - a.x) * (point.y - a.y)) / (b.y - a.y) + a.x
     ) {
       inside = !inside;
     }
+
+    b = a;
   }
 
   return inside;
@@ -97,21 +98,27 @@ export const overlap = (
   );
 };
 
-const distanceToSegment = (point: Point, a: Point, b: Point): number => {
-  const lengthSquared = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+/**
+ * How far a point is from the piece from a to b, squared. The ground asks
+ * this of every piece of the shore for every one of its corners, and the
+ * nearest of many is found as well from the squares, with one root at the
+ * end and none on the way.
+ */
+const squaredToSegment = (point: Point, a: Point, b: Point): number => {
+  const across = b.x - a.x;
+  const down = b.y - a.y;
+  const lengthSquared = across * across + down * down;
 
   const along =
     lengthSquared === 0
       ? 0
-      : ((point.x - a.x) * (b.x - a.x) + (point.y - a.y) * (b.y - a.y)) /
-        lengthSquared;
+      : ((point.x - a.x) * across + (point.y - a.y) * down) / lengthSquared;
 
   const t = Math.min(1, Math.max(0, along));
+  const x = point.x - (a.x + across * t);
+  const y = point.y - (a.y + down * t);
 
-  return Math.hypot(
-    point.x - (a.x + (b.x - a.x) * t),
-    point.y - (a.y + (b.y - a.y) * t)
-  );
+  return x * x + y * y;
 };
 
 /** How far a point is from the nearest part of a line through points. */
@@ -121,14 +128,15 @@ export const distanceToLine = (
   closed = false
 ): number => {
   let nearest = Infinity;
+  let a = closed ? line.at(-1) : undefined;
 
-  for (const [index, b] of line.entries()) {
-    const a = index === 0 && closed ? line.at(-1) : line[index - 1];
-
+  for (const b of line) {
     if (a) {
-      nearest = Math.min(nearest, distanceToSegment(point, a, b));
+      nearest = Math.min(nearest, squaredToSegment(point, a, b));
     }
+
+    a = b;
   }
 
-  return nearest;
+  return Math.sqrt(nearest);
 };

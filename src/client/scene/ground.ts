@@ -118,39 +118,51 @@ interface Nearest {
   at: Point;
 }
 
-const nearestOnSegment = (point: Point, a: Point, b: Point): Nearest => {
-  const lengthSquared = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+/** How far along the stretch from a to b the nearest of it to a point is, from 0 to 1. */
+const alongSegment = (point: Point, a: Point, b: Point): number => {
+  const across = b.x - a.x;
+  const down = b.y - a.y;
 
   // A stretch with no length is only its start, and the sum over it nothing.
   const along =
-    ((point.x - a.x) * (b.x - a.x) + (point.y - a.y) * (b.y - a.y)) /
-    (lengthSquared || 1);
+    ((point.x - a.x) * across + (point.y - a.y) * down) /
+    (across * across + down * down || 1);
 
-  const t = Math.min(1, Math.max(0, along));
-  const at = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-
-  return { at, distance: Math.hypot(point.x - at.x, point.y - at.y) };
+  return Math.min(1, Math.max(0, along));
 };
 
-/** The nearest point on any track, and how far off it is. */
+/**
+ * The nearest point on any track, and how far off it is. Every corner of
+ * the ground asks, so the nearest is found from the squares of how far off
+ * each stretch is, and nothing is made for a stretch that is not the nearest.
+ */
 export const nearestOnTracks = (point: Point): Nearest => {
-  let nearest: Nearest = { at: point, distance: Infinity };
+  let { x } = point;
+  let { y } = point;
+  let nearest = Infinity;
 
   for (const track of TRACK_LINES) {
-    for (const [index, b] of track.points.entries()) {
-      const a = track.points[index - 1];
+    let a: Point | undefined;
 
+    for (const b of track.points) {
       if (a) {
-        const candidate = nearestOnSegment(point, a, b);
+        const t = alongSegment(point, a, b);
+        const atX = a.x + (b.x - a.x) * t;
+        const atY = a.y + (b.y - a.y) * t;
+        const off = (point.x - atX) ** 2 + (point.y - atY) ** 2;
 
-        if (candidate.distance < nearest.distance) {
-          nearest = candidate;
+        if (off < nearest) {
+          nearest = off;
+          x = atX;
+          y = atY;
         }
       }
+
+      a = b;
     }
   }
 
-  return nearest;
+  return { at: { x, y }, distance: Math.sqrt(nearest) };
 };
 
 /** Half the width of a track, and how far its banks ease out, in map units. */

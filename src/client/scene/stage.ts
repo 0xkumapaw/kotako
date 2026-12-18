@@ -67,6 +67,7 @@ import type { Rgb } from "./palette.ts";
 import { createPicture } from "./picture.ts";
 import type { Moment } from "./picture.ts";
 import { PLANT_TILT, buildPlanted, viewOfPlant } from "./planted.ts";
+import { instancesIntoPlots, joined, standInPlots } from "./plots.ts";
 import { QUALITIES } from "./quality.ts";
 import type { Tier } from "./quality.ts";
 import { clearingsFor } from "./rovers.ts";
@@ -356,15 +357,17 @@ export const createStage = (
     caustics.light(clouds.shade(material));
 
   const matte = under(new MeshLambertMaterial({ vertexColors: true }));
-  const terrain = new Mesh(buildTerrain(ground), matte);
-  terrain.receiveShadow = true;
-  terrain.castShadow = true;
-  scene.add(terrain);
-
   const scenery = buildScenery(ground, year);
-  const things = new Mesh(scenery.solid, matte);
-  things.receiveShadow = true;
-  things.castShadow = true;
+
+  // The sea floor and what stands on it are drawn a plot at a time, so that
+  // what is out of the picture is left out of the work. The floor and the
+  // stone on it are drawn with the same thing, and so as one.
+  const terrain = standInPlots(
+    joined(buildTerrain(ground), scenery.solid),
+    matte
+  );
+
+  scene.add(terrain);
 
   const lit = new MeshLambertMaterial({
     emissive: new Color(...LAMP_GLASS),
@@ -399,28 +402,23 @@ export const createStage = (
   });
 
   // What floated is left out: nothing rides on a surface down here.
-  scene.add(things, glass, ...lamps);
+  scene.add(glass, ...lamps);
 
   // What grows is drawn apart from the rest, as it moves in the current, and
   // so does the shadow it throws.
   const wind = createWind();
 
-  const growth = new Mesh(
-    scenery.growing,
-    wind.sway(under(new MeshLambertMaterial({ vertexColors: true })))
-  );
-
-  growth.receiveShadow = true;
-  growth.castShadow = true;
-  growth.customDepthMaterial = wind.sway(new MeshDepthMaterial());
-
   // A machine that cannot draw every shrub draws a share of them.
   const shrubs =
     scenery.growing.getAttribute("position").count - scenery.rooted;
 
-  scenery.growing.setDrawRange(
-    0,
-    scenery.rooted + Math.floor((shrubs * quality.growth) / 3) * 3
+  const growth = standInPlots(
+    scenery.growing,
+    wind.sway(under(new MeshLambertMaterial({ vertexColors: true }))),
+    {
+      corners: scenery.rooted + Math.floor((shrubs * quality.growth) / 3) * 3,
+      shade: wind.sway(new MeshDepthMaterial()),
+    }
   );
 
   const grass = growGrass(
@@ -429,7 +427,9 @@ export const createStage = (
     quality.growth
   );
 
-  scene.add(growth, grass.tufts, grass.flowers);
+  // The flower heads are few and small, and are quicker drawn all at once
+  // than sorted into plots.
+  scene.add(growth, ...instancesIntoPlots(grass.tufts), grass.flowers);
 
   const life = createLife(ground, matte);
   scene.add(life.group);
@@ -714,7 +714,7 @@ export const createStage = (
     along.set(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
     tapped.far = along.length();
     tapped.set(middle.set(...from), along.normalize());
-    const before = tapped.intersectObjects([terrain, things, growth, planted]);
+    const before = tapped.intersectObjects([terrain, growth, planted]);
     tapped.far = Number.POSITIVE_INFINITY;
 
     return before.length === 0;
@@ -1004,7 +1004,6 @@ export const createStage = (
 
       const before = tapped.intersectObjects([
         terrain,
-        things,
         growth,
         planted,
         kotako.group,
