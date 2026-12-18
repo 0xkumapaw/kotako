@@ -455,6 +455,70 @@ paths:
                     day: 1796774400000
                 burned: 10000
 
+  /api/pocket:
+    get:
+      operationId: readPocket
+      tags: [Reading]
+      summary: Kotako's pocket and its swaps
+      description: |
+        What [Kotako's pocket](/docs/running/pocket) comes to beside what it began with, the shells Kotako holds, what the turtle carries, and the latest swaps, newest first, each with Kotako's own reason for it.
+
+        Here each shell is shown as the coin it is on Solana, which Kotako is never told. Amounts are in SOL. While `practice` is true every swap was worked out from what the market would give at that moment, and nothing was bought or sold. A reef where Kotako has no pocket answers `404`.
+      responses:
+        "200":
+          description: The pocket as it stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PocketPage"
+              example:
+                practice: true
+                seed: 5
+                sol: 4.75
+                worth: 5.06
+                realised: 0
+                open: 0.06
+                wins: 0
+                losses: 0
+                made: 1
+                held:
+                  - shell: spotted cowrie
+                    symbol: COW
+                    mint: CowCowCowCowCowCowCowCowCowCowCowCowCowCow11
+                    cost: 0.25
+                    worth: 0.31
+                    floor: 20
+                    target: 60
+                    boughtAt: 1797676260000
+                carried:
+                  - shell: spotted cowrie
+                    symbol: COW
+                    mint: CowCowCowCowCowCowCowCowCowCowCowCowCowCow11
+                trades:
+                  - id: 1
+                    shell: spotted cowrie
+                    symbol: COW
+                    mint: CowCowCowCowCowCowCowCowCowCowCowCowCowCow11
+                    side: buy
+                    cause: asked
+                    why: more are taking it up than letting it go
+                    at: 1797676260000
+                    made: true
+                    sol: 0.25
+                    coins: 2500
+                    cost: null
+                    floor: 20
+                    target: 60
+                    practice: true
+                    signature: null
+                line:
+                  - at: 1797674400000
+                    worth: 5
+                  - at: 1797678000000
+                    worth: 5.06
+        "404":
+          description: Kotako has no pocket on this reef.
+
   /api/admin:
     get:
       operationId: readAdmin
@@ -1432,6 +1496,176 @@ components:
         burned:
           type: number
           description: How many coins have been burned for what is planted, in all.
+
+    ShellNamed:
+      type: object
+      description: A shell by the name Kotako knows it by, and the coin it is.
+      required: [shell, symbol, mint]
+      properties:
+        shell:
+          type: string
+          description: What Kotako knows it as, which the reef made up from the coin's address.
+        symbol:
+          type: [string, "null"]
+          description: The coin's ticker, where it is plain letters and figures. Kotako is never told it.
+        mint:
+          type: string
+          description: The coin's address on Solana.
+
+    HeldShell:
+      allOf:
+        - $ref: "#/components/schemas/ShellNamed"
+        - type: object
+          required: [cost, worth, floor, target, boughtAt]
+          properties:
+            cost:
+              type: number
+              description: What was paid for it in all, in SOL.
+            worth:
+              type: number
+              description: What it was worth when it was last priced, in SOL.
+            floor:
+              type: integer
+              description: How far under what was paid the turtle takes it back, in percent.
+            target:
+              type: integer
+              description: How far over what was paid the turtle takes it back, in percent.
+            boughtAt:
+              type: integer
+              description: When it was first bought, in real milliseconds.
+
+    PocketTrade:
+      allOf:
+        - $ref: "#/components/schemas/ShellNamed"
+        - type: object
+          required:
+            [
+              id,
+              side,
+              cause,
+              why,
+              at,
+              made,
+              sol,
+              coins,
+              cost,
+              floor,
+              target,
+              practice,
+              signature,
+            ]
+          properties:
+            id:
+              type: integer
+            side:
+              type: string
+              enum: [buy, sell]
+            cause:
+              type: string
+              enum: [asked, floor, target]
+              description: Whether Kotako asked for it, or the turtle took the shell back at the floor or the target Kotako had set.
+            why:
+              type: [string, "null"]
+              description: Kotako's own reason, as it gave it. Null for a swap the turtle made unasked.
+            at:
+              type: integer
+              description: When it was made, or was found not to be, in real milliseconds.
+            made:
+              type: boolean
+              description: Whether anything changed hands.
+            sol:
+              type: [number, "null"]
+              description: The SOL given for a buy or got for a sale. Null if nothing changed hands.
+            coins:
+              type: [number, "null"]
+              description: How many of the coin changed hands.
+            cost:
+              type: [number, "null"]
+              description: For a sale, what the shell had cost, in SOL.
+            floor:
+              type: [integer, "null"]
+              description: For a buy, the floor Kotako set, in percent.
+            target:
+              type: [integer, "null"]
+              description: For a buy, the target Kotako set, in percent.
+            practice:
+              type: boolean
+              description: Whether it was worked out from the market and never really made.
+            signature:
+              type: [string, "null"]
+              description: The name it goes by on Solana. Null for a practice swap.
+
+    PocketPage:
+      type: object
+      required:
+        [
+          practice,
+          seed,
+          sol,
+          worth,
+          realised,
+          open,
+          wins,
+          losses,
+          made,
+          held,
+          carried,
+          trades,
+          line,
+        ]
+      properties:
+        practice:
+          type: boolean
+          description: Whether the swaps are for practice, with nothing really swapped.
+        seed:
+          type: number
+          description: What the pocket began with, in SOL.
+        sol:
+          type: number
+          description: The SOL that is in no shell.
+        worth:
+          type: number
+          description: Everything the pocket comes to now, in SOL.
+        realised:
+          type: number
+          description: What every shell sold came to over what it cost, in SOL.
+        open:
+          type: number
+          description: What the shells held are worth over what they cost, in SOL.
+        wins:
+          type: integer
+          description: How many shells were sold for more than they cost.
+        losses:
+          type: integer
+          description: How many were sold for less.
+        made:
+          type: integer
+          description: How many swaps have been made in all.
+        held:
+          type: array
+          items:
+            $ref: "#/components/schemas/HeldShell"
+        carried:
+          type: array
+          description: What the turtle carries just now, which is all Kotako may buy.
+          items:
+            $ref: "#/components/schemas/ShellNamed"
+        trades:
+          type: array
+          description: The latest 50 swaps, newest first.
+          items:
+            $ref: "#/components/schemas/PocketTrade"
+        line:
+          type: array
+          description: What the pocket has come to over time, an hour apart, oldest first, the latest 720 of them.
+          items:
+            type: object
+            required: [at, worth]
+            properties:
+              at:
+                type: integer
+              worth:
+                type: number
 
     GiftTaken:
       type: object

@@ -275,6 +275,9 @@ export const CALF_AT: Point = { x: 621, y: 112 };
  */
 export const CALF_SPOT: Stand = { at: { x: 594, y: 114 }, facing: CALF_AT };
 
+/** Where Kotako meets the turtle: out on the spur, turned to where it ties up. */
+const TURTLE_SPOT: Stand = { at: onSpur(72, 0), facing: onSpur(72, -17) };
+
 /** The spot each thing Kotako does happens at, where it is not the place. */
 export const SPOTS: Readonly<Partial<Record<ActivityKind, Stand>>> = {
   browsing: {
@@ -284,7 +287,7 @@ export const SPOTS: Readonly<Partial<Record<ActivityKind, Stand>>> = {
   soak: { at: { x: 508, y: 405 }, facing: POOL },
   eat: EAT_SPOT,
   gaze: { at: { x: 594, y: 114 }, facing: { x: 720, y: 96 } },
-  greet: { at: onSpur(72, 0), facing: onSpur(72, -17) },
+  greet: TURTLE_SPOT,
   listen: {
     at: fromBuilding(CAFE, CAFE.depth / 2 + 9, -10),
     facing: RADIO_AT,
@@ -294,6 +297,8 @@ export const SPOTS: Readonly<Partial<Record<ActivityKind, Stand>>> = {
   play: { at: { x: 300, y: 590 }, facing: { x: 300, y: 700 } },
   sleeping: BED_SPOT,
   tinker: SHED_SPOT,
+  // Kotako looks over the turtle's shells where it meets the turtle.
+  trading: TURTLE_SPOT,
   with_calf: CALF_SPOT,
 };
 

@@ -3,7 +3,7 @@ import { Agent } from "agents";
 import type { Connection, ConnectionContext, WSMessage } from "agents";
 
 import type { Action } from "../world/actions.ts";
-import { rouse, writtenFor } from "../world/actions.ts";
+import { TRADE_KEY, rouse, writtenFor } from "../world/actions.ts";
 import { WRITE_SECONDS } from "../world/activities.ts";
 import type {
   AdminGifts,
@@ -91,6 +91,7 @@ import type {
   OwnGiftsPage,
   Resident,
   PlantsPage,
+  PocketPage,
   ShellsPage,
 } from "../world/pages.ts";
 import type { Standing } from "../world/pearl.ts";
@@ -105,6 +106,7 @@ import {
 } from "../world/posts.ts";
 import type { ClockMessage, ViewerState } from "../world/viewer.ts";
 import { CLOCK_MESSAGE, VIEWER_EVENTS } from "../world/viewer.ts";
+import { FLOOR_MOST, TARGET_MOST, TRADE_PLACE } from "../world/wares.ts";
 import { weatherAt } from "../world/weather.ts";
 import type { World, WorldEvent } from "../world/world.ts";
 import { advanceWorld, createWorld } from "../world/world.ts";
@@ -270,6 +272,19 @@ import {
 } from "./db/plants.ts";
 import type { OrderRow } from "./db/plants.ts";
 import {
+  dropTrade,
+  endTrade,
+  latestTrades,
+  markTradeTold,
+  noteWorth,
+  queueTrade,
+  tradeTotals,
+  tradesAskedOn,
+  untoldTrades,
+  waitingTrades,
+  worthLine,
+} from "./db/pocket.ts";
+import {
   endShell,
   forgetWallet,
   landedShells,
@@ -301,6 +316,7 @@ import {
   loadQuestions,
   loadFixtures,
   loadMind,
+  loadPocket,
   loadSeal,
   loadWorld,
   loadCoin,
@@ -318,6 +334,7 @@ import {
   saveQuestions,
   saveFixtures,
   saveMind,
+  savePocket,
   saveSeal,
   saveWorld,
   saveCoin,
@@ -424,9 +441,18 @@ import type { Judge, Judged } from "./jobs/gifts.ts";
 import { createJudge, fitJudged } from "./jobs/gifts.ts";
 import type { Checked, Maker } from "./jobs/maker.ts";
 import { createMaker, fitMade } from "./jobs/maker.ts";
+import type { AskMarket } from "./jobs/market.ts";
+import {
+  MARKET_GAP_MS,
+  SOL_MINT,
+  createMarket,
+  readPrices,
+} from "./jobs/market.ts";
 import type { Reader } from "./jobs/reader.ts";
 import { createReader, fitReading } from "./jobs/reader.ts";
+import { scan } from "./jobs/scan.ts";
 import {
+  LAMPORTS_A_SOL,
   LAMPORTS_KEPT,
   SHELLS_EVERY_MS,
   SHELLS_SHOWN,
@@ -444,6 +470,8 @@ import {
 import type { Purse, ShellSettings } from "./jobs/shell.ts";
 import type { Sleeper } from "./jobs/sleep.ts";
 import { composeDay, createSleeper, fitOnly } from "./jobs/sleep.ts";
+import type { Fill } from "./jobs/swap.ts";
+import { practiseBuy, practiseSale } from "./jobs/swap.ts";
 import { networkFrom } from "./limits.ts";
 import type { Dropped as DroppedLetter, MailSettings } from "./mail.ts";
 import {
@@ -525,6 +553,33 @@ import {
   readPlantAsk,
   tellFull,
 } from "./planting.ts";
+import type { PocketSettings, PocketState, TradeRow } from "./pocket.ts";
+import {
+  PRICES_EVERY_MS,
+  SCAN_EVERY_MS,
+  TRADES_SHOWN,
+  TRADE_KEPT_MS,
+  WORTH_EVERY_MS,
+  WORTH_SHOWN,
+  afterBuy,
+  afterSale,
+  buyLamports,
+  carriedAs,
+  exitsDue,
+  heldAs,
+  nameWares,
+  newPocket,
+  newsOfTrade,
+  pageOf,
+  pocketSeen,
+  priced,
+  readPocketSettings,
+  sandDollars,
+  tradeToldOf,
+  whyNotBuy,
+  whyNotSell,
+  worthOf,
+} from "./pocket.ts";
 import type { Ask as AskOffice, Door, Letter, Listed } from "./post/door.ts";
 import { collectMail, postLetter, readCreatures } from "./post/door.ts";
 import { privateKeyFrom } from "./post/tokens.ts";
@@ -871,6 +926,53 @@ const WHY_KEPT = 80;
 const askOffice: AskOffice = async (address, asked) =>
   await fetch(address, asked);
 
+/** A swap that was not made, with nothing asked of the market. */
+const UNMADE: Fill = { ok: false, trouble: "unmade" };
+
+/**
+ * What a swap that was waiting would come to, asked of the market, or why
+ * it is not made. A buy of a shell the turtle no longer carries is not
+ * made, nor a sale of one Kotako no longer holds, nor any swap that has
+ * waited too long. This is practice: nothing is signed or sent.
+ */
+const fillFor = async (
+  ask: AskMarket,
+  state: PocketState,
+  trade: TradeRow
+): Promise<Fill> => {
+  const held = state.holdings.find(({ mint }) => mint === trade.mint);
+  const carried = state.wares.some(({ mint }) => mint === trade.mint);
+
+  if (Date.now() - trade.real_at > TRADE_KEPT_MS) {
+    return UNMADE;
+  }
+
+  if (trade.side === "buy") {
+    return carried && trade.size !== null
+      ? await practiseBuy(
+          ask,
+          trade.mint,
+          Math.min(buyLamports(state, trade.size), state.lamports)
+        )
+      : UNMADE;
+  }
+
+  return held === undefined
+    ? UNMADE
+    : await practiseSale(ask, trade.mint, held.raw);
+};
+
+/** The page of this site that shows Kotako's pocket and its swaps. */
+const POCKET_PAGE = "/pocket";
+
+/** Waits a while between one question to the market and the next. */
+const pause = async (ms: number): Promise<void> => {
+  // oxlint-disable-next-line promise/avoid-new -- a timer has no promise form here.
+  await new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+};
+
 /** A few names as they are said in a sentence. */
 const namesIn = (names: readonly string[]): string =>
   new Intl.ListFormat("en", { type: "disjunction" }).format(names);
@@ -1095,6 +1197,15 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
   /** Reading Kotako's coin, while that is going on. */
   #counting: Promise<void> | null = null;
+
+  /** How the market is reached. Null for the network itself. */
+  #market: Send | null = null;
+
+  /** What a pocket the tests gave the reef began with, in SOL, if they gave one. */
+  #pocketSol: string | null = null;
+
+  /** The round of the pocket's errands that is under way, if one is. */
+  #trading: Promise<void> | null = null;
 
   /** How Solana is reached. Null for the network itself. */
   #solana: Send | null = null;
@@ -1593,6 +1704,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     this.tellLetters(at, real);
     this.tellFish(at, real);
     this.tellCalf(at);
+    this.tellTrades(at);
     this.startRead();
     this.tendCalf(at, real);
     this.startJudging(at);
@@ -1604,6 +1716,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     this.checkBurns(real);
     this.checkShells(real);
     this.tendPearls(real);
+    this.tendPocket(real);
     this.startWeighing(real);
     this.startMail(at);
     this.checkMail(real);
@@ -2840,6 +2953,370 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
   /** Waits for Kotako's coin to be read, if it is being. */
   async whenCounted(): Promise<void> {
     await this.#counting;
+  }
+
+  /**
+   * Gives the reef a pocket for Kotako, begun with so much SOL, and a market
+   * to ask in place of the real one. Only tests do this.
+   */
+  usePocket(sol: string, send: Send): void {
+    this.#pocketSol = sol;
+    this.#market = send;
+  }
+
+  /**
+   * Kotako's pocket, on a reef where it has one: how it is run, and what it
+   * began with.
+   */
+  #pocketSettings(): PocketSettings | null {
+    return this.#pocketSol === null
+      ? readPocketSettings(
+          this.env.POCKET,
+          this.env.POCKET_SOL,
+          this.env.JUPITER_API_KEY
+        )
+      : readPocketSettings("practice", this.#pocketSol, undefined);
+  }
+
+  /** How many sand dollars the pocket began with, or null on a reef with none. */
+  #pocketBegan(): number | null {
+    const settings = this.#pocketSettings();
+
+    return settings === null ? null : sandDollars(settings.seed);
+  }
+
+  /** The pocket as it is kept, or as it begins before anything is kept. */
+  #pocket(settings: PocketSettings): PocketState {
+    return loadPocket(this.#sql) ?? newPocket(settings.seed);
+  }
+
+  /**
+   * Sees to Kotako's pocket, if the reef has one and there is anything to
+   * see to, and returns without waiting for it: prices what Kotako holds,
+   * finds the turtle's shells afresh, has the turtle take back any shell
+   * that has reached its floor or its target, and makes the swaps that are
+   * waiting. It asks only the market and Solana, sends nothing and costs
+   * nothing, so it goes on while Kotako is paused or asleep.
+   *
+   * One round is under way at a time, and asks its questions one after
+   * another, so the market is never asked faster than it allows.
+   *
+   * It goes by real time, which is given so that the tests can choose it.
+   */
+  tendPocket(real: number = Date.now()): boolean {
+    const settings = this.#pocketSettings();
+    const world = loadWorld(this.#sql);
+
+    if (settings === null || world === null || this.#trading !== null) {
+      return false;
+    }
+
+    const state = this.#pocket(settings);
+    const scanDue = real - state.scannedAt >= SCAN_EVERY_MS;
+
+    const pricesDue =
+      state.holdings.length > 0 && real - state.pricedAt >= PRICES_EVERY_MS;
+
+    if (!scanDue && !pricesDue && waitingTrades(this.#sql).length === 0) {
+      return false;
+    }
+
+    // Both are asked for now, whatever comes of the asking: a market that
+    // cannot be reached is tried again when they are next due, and no sooner.
+    const begun: PocketState = {
+      ...state,
+      pricedAt: real,
+      scannedAt: scanDue ? real : state.scannedAt,
+    };
+
+    savePocket(this.#sql, begun);
+
+    this.#trading = settle(
+      this.#round(settings, begun, {
+        day: dayNumber(world.creature, readClock(this.#clock(real), real)),
+        real,
+        scanDue,
+      }),
+      "Seeing to Kotako's pocket failed.",
+      () => {
+        this.#trading = null;
+      }
+    );
+
+    return true;
+  }
+
+  /** Waits for the round of the pocket that is under way, if one is. */
+  async whenTraded(): Promise<void> {
+    await this.#trading;
+  }
+
+  /** One round of the pocket's errands, each saved as it is done. */
+  async #round(
+    settings: PocketSettings,
+    begun: PocketState,
+    { day, real, scanDue }: { day: number; real: number; scanDue: boolean }
+  ): Promise<void> {
+    const ask = createMarket({
+      gapMs: this.#market === null ? MARKET_GAP_MS : 0,
+      key: settings.key,
+      send: this.#market ?? fetch,
+      wait: pause,
+    });
+
+    const prices = await readPrices(ask, [
+      SOL_MINT,
+      ...begun.holdings.map(({ mint }) => mint),
+    ]);
+
+    const solUsd = prices.get(SOL_MINT)?.usd ?? null;
+    let state = priced(begun, prices, solUsd, real);
+    savePocket(this.#sql, state);
+
+    if (scanDue && solUsd !== null) {
+      state = await this.#scanFor(ask, state, solUsd);
+      savePocket(this.#sql, state);
+    }
+
+    this.#queueExits(state, day, real);
+
+    for (const trade of waitingTrades(this.#sql)) {
+      // One after another, as every question to the market is.
+      // oxlint-disable-next-line no-await-in-loop
+      state = await this.#make(ask, state, trade);
+    }
+
+    if (real - state.worthAt >= WORTH_EVERY_MS) {
+      state = { ...state, worthAt: real };
+      this.ctx.storage.transactionSync(() => {
+        noteWorth(this.#sql, real, worthOf(state));
+        savePocket(this.#sql, state);
+      });
+    }
+  }
+
+  /**
+   * The pocket with the turtle's shells found afresh. A scan that fails
+   * leaves the turtle with what it carried, and is noted for whoever runs
+   * the reef: the swaps that are waiting are made all the same.
+   */
+  async #scanFor(
+    ask: AskMarket,
+    state: PocketState,
+    solUsd: number
+  ): Promise<PocketState> {
+    const rpcUrl: string = this.env.SOLANA_RPC_URL;
+
+    try {
+      const { wares } = await scan({
+        ask,
+        buyUsd: (buyLamports(state, "full") / LAMPORTS_A_SOL) * solUsd,
+        // The reef's own coin is never one of the turtle's shells.
+        never: [this.env.COIN_MINT],
+        rpc: createRpc(rpcUrl, this.#solana ?? fetch),
+      });
+
+      return { ...state, wares: nameWares(state, wares) };
+    } catch (error) {
+      console.warn(`The turtle's shells could not be found: ${whyOf(error)}`);
+
+      return state;
+    }
+  }
+
+  /**
+   * Has the turtle take back each shell that has reached its floor or its
+   * target, by writing the sale down to be made. One that is already
+   * written down is not written again.
+   */
+  #queueExits(state: PocketState, day: number, real: number): void {
+    const waiting = new Set(waitingTrades(this.#sql).map(({ mint }) => mint));
+    const at = readClock(this.#clock(real), real);
+
+    for (const { cause, holding } of exitsDue(state)) {
+      if (!waiting.has(holding.mint)) {
+        queueTrade(this.#sql, {
+          at,
+          callId: null,
+          cause,
+          day,
+          decimals: holding.decimals,
+          floor: null,
+          mint: holding.mint,
+          realAt: real,
+          shell: holding.shell,
+          side: "sell",
+          size: null,
+          symbol: holding.symbol,
+          target: null,
+          why: null,
+        });
+      }
+    }
+  }
+
+  /**
+   * Makes one swap that was waiting, and gives back the pocket after it.
+   * What came of it is written down with the pocket as it then is, in one
+   * go. A buy of a shell the turtle no longer carries is not made, nor is
+   * any swap that has waited too long. A sale the turtle tried unasked and
+   * could not make is forgotten, and tried again when the shell is next
+   * priced.
+   */
+  async #make(
+    ask: AskMarket,
+    state: PocketState,
+    trade: TradeRow
+  ): Promise<PocketState> {
+    const held = state.holdings.find(({ mint }) => mint === trade.mint);
+    const ware = state.wares.find(({ mint }) => mint === trade.mint);
+    const fill = await fillFor(ask, state, trade);
+    const realAt = Date.now();
+    let after = state;
+
+    if (fill.ok && trade.side === "buy" && ware !== undefined) {
+      after = afterBuy(state, {
+        at: realAt,
+        floor: trade.floor ?? FLOOR_MOST,
+        lamports: fill.lamports,
+        raw: fill.raw,
+        target: trade.target ?? TARGET_MOST,
+        ware,
+      });
+    } else if (fill.ok) {
+      after = afterSale(state, trade.mint, fill.lamports);
+    }
+
+    this.ctx.storage.transactionSync(() => {
+      savePocket(this.#sql, after);
+
+      if (fill.ok) {
+        endTrade(
+          this.#sql,
+          trade.id,
+          {
+            cost: trade.side === "sell" ? (held?.cost ?? null) : null,
+            lamports: fill.lamports,
+            made: true,
+            raw: fill.raw,
+          },
+          realAt
+        );
+      } else if (trade.cause === "asked") {
+        endTrade(
+          this.#sql,
+          trade.id,
+          { made: false, trouble: fill.trouble },
+          realAt
+        );
+      } else {
+        dropTrade(this.#sql, trade.id);
+      }
+    });
+
+    return after;
+  }
+
+  /**
+   * Tells Kotako, and viewers, how any swap that is over went. It is told
+   * as news, so the mind hears of it at its next turn. Nothing is told
+   * while a heartbeat is running, which keeps its own copy of the news.
+   */
+  tellTrades(at: number): boolean {
+    const loop = loadLoop(this.#sql);
+    const over = this.#beating === null ? untoldTrades(this.#sql) : [];
+
+    if (loop === null || over.length === 0) {
+      return false;
+    }
+
+    const news = over.map((trade): WorldEvent => ({
+      ...newsOfTrade(tradeToldOf(trade)),
+      at,
+      kind: "traded",
+      link: POCKET_PAGE,
+    }));
+
+    this.ctx.storage.transactionSync(() => {
+      appendEvents(this.#sql, news);
+      saveLoop(this.#sql, { ...loop, inbox: [...loop.inbox, ...news] });
+
+      for (const trade of over) {
+        markTradeTold(this.#sql, trade.id, at);
+      }
+    });
+    this.#publish();
+
+    return true;
+  }
+
+  /**
+   * Why Kotako cannot make a swap with the turtle, or null if it can. The
+   * world has already said Kotako is at the Pass with a swap that says what
+   * it must. This says whether the reef has a pocket, whether the turtle
+   * has the shell or Kotako holds it, and whether the pocket's own rules
+   * allow it.
+   */
+  #noSwap(
+    action: Extract<Action, { type: "buy_shell" | "sell_shell" }>,
+    day: number
+  ): string | null {
+    const settings = this.#pocketSettings();
+
+    if (settings === null) {
+      return "The turtle has nothing to swap.";
+    }
+
+    const state = this.#pocket(settings);
+    const asked = tradesAskedOn(this.#sql, day);
+
+    return action.type === "buy_shell"
+      ? whyNotBuy(state, settings, action, asked)
+      : whyNotSell(state, action.shell, asked);
+  }
+
+  /** The pocket as Kotako finds it on a turn, or null on a reef with none. */
+  #pocketFor(
+    { at, day, landmark, place }: Observation,
+    { cooldowns }: Pick<World, "cooldowns">
+  ): Observation["pocket"] {
+    const settings = this.#pocketSettings();
+
+    if (settings === null) {
+      return null;
+    }
+
+    return pocketSeen(
+      this.#pocket(settings),
+      settings,
+      place === TRADE_PLACE && landmark === null
+        ? {
+            readyInSeconds: Math.max(
+              0,
+              Math.ceil(((cooldowns[TRADE_KEY] ?? 0) - at) / SECOND)
+            ),
+            tradesToday: tradesAskedOn(this.#sql, day),
+          }
+        : null
+    );
+  }
+
+  /**
+   * Kotako's pocket and every swap it has made, for anyone to read, or null
+   * on a reef where Kotako has none. Here each shell is shown as the coin
+   * it is, which is never told to Kotako.
+   */
+  readPocket(): PocketPage | null {
+    const settings = this.#pocketSettings();
+
+    return settings === null
+      ? null
+      : pageOf(settings, {
+          line: worthLine(this.#sql, WORTH_SHOWN),
+          state: this.#pocket(settings),
+          totals: tradeTotals(this.#sql),
+          trades: latestTrades(this.#sql, TRADES_SHOWN),
+        });
   }
 
   /** Swaps how X is asked for things. Only tests do this. */
@@ -4190,6 +4667,10 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       return this.#noCalf(day);
     }
 
+    if (action.type === "buy_shell" || action.type === "sell_shell") {
+      return this.#noSwap(action, day);
+    }
+
     if (action.type === "write") {
       return this.#unwritable(action, day);
     }
@@ -5511,6 +5992,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         calf: this.#calfFor() !== null,
         mail: this.#penFriends().length > 0,
         pictures: this.#drawsForPosts(seed),
+        pocket: this.#pocketBegan(),
         x: this.#signedIn()?.handle ?? null,
       }),
       memory: {
@@ -5568,6 +6050,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
 
           this.#queueLook(step);
           this.#queueCalf(step);
+          this.#queueSwap(step);
           this.#queueMake(step);
           this.#queuePost(step);
           this.#queueLetter(step);
@@ -5642,6 +6125,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
           fish: this.#fishFor(world, observation.at),
           letters: this.#lettersIn() > 0,
           mail: this.#mailFor(observation),
+          pocket: this.#pocketFor(observation, world),
           x: this.#xFor(observation),
         };
       },
@@ -5725,6 +6209,56 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       realAt: Date.now(),
       said: done.action.text.trim(),
     });
+  }
+
+  /**
+   * Writes down the swap Kotako went to the turtle for, to be made. The
+   * shell is written as the coin it is, which the server knows and Kotako
+   * does not: Kotako named a shell the turtle carries, or one it holds.
+   */
+  #queueSwap(step: Step): void {
+    const { done } = step;
+    const settings = this.#pocketSettings();
+
+    if (
+      done === null ||
+      !done.result.ok ||
+      settings === null ||
+      (done.action.type !== "buy_shell" && done.action.type !== "sell_shell")
+    ) {
+      return;
+    }
+
+    const state = this.#pocket(settings);
+    const { action } = done;
+
+    const named =
+      action.type === "buy_shell"
+        ? carriedAs(state, action.shell)
+        : heldAs(state, action.shell);
+
+    const buying = action.type === "buy_shell" ? action : null;
+
+    // A swap for nothing is never made. The server said there was a shell
+    // of that name before the world was asked.
+    if (named !== null) {
+      queueTrade(this.#sql, {
+        at: done.at,
+        callId: done.callId,
+        cause: "asked",
+        day: dayNumber(step.world.creature, done.at),
+        decimals: named.decimals,
+        floor: buying?.floor ?? null,
+        mint: named.mint,
+        realAt: Date.now(),
+        shell: named.shell,
+        side: buying === null ? "sell" : "buy",
+        size: buying?.size ?? null,
+        symbol: named.symbol,
+        target: buying?.target ?? null,
+        why: action.why.trim(),
+      });
+    }
   }
 
   /** Puts what Kotako settled at the workbench to make in the queue for the maker. */
@@ -6313,6 +6847,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       home: world.home,
       letters: this.#lettersIn(),
       planted: countPlants(this.#sql) || undefined,
+      pocket: this.#pocketSettings() === null ? undefined : true,
       said: world.said,
       seed: world.seed,
       thought: loop.thought,

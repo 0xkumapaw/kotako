@@ -24,6 +24,7 @@ import type { Usage } from "../mind/cost.ts";
 import type { Settled, Spend } from "../mind/mind.ts";
 import type { SessionState } from "../mind/session-mind.ts";
 import type { Fixtures } from "../mind/sessions.ts";
+import type { PocketState } from "../pocket.ts";
 import type { XState } from "../x.ts";
 import { NO_X } from "../x.ts";
 
@@ -578,6 +579,46 @@ const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX burn_orders_wallet ON burn_orders (wallet);
   `,
+  // Kotako's pocket: what it holds to swap with the turtle, every swap it
+  // asked for or the turtle made unasked, and what the pocket came to, an
+  // hour at a time.
+  `
+  CREATE TABLE pocket (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    state TEXT NOT NULL
+  );
+  CREATE TABLE trades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    call_id TEXT UNIQUE,
+    day INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    real_at INTEGER NOT NULL,
+    side TEXT NOT NULL,
+    cause TEXT NOT NULL,
+    mint TEXT NOT NULL,
+    shell TEXT NOT NULL,
+    symbol TEXT,
+    decimals INTEGER NOT NULL,
+    why TEXT,
+    size TEXT,
+    floor INTEGER,
+    target INTEGER,
+    status TEXT NOT NULL DEFAULT 'waiting',
+    lamports INTEGER,
+    raw TEXT,
+    cost INTEGER,
+    trouble TEXT,
+    practice INTEGER NOT NULL DEFAULT 1,
+    signature TEXT,
+    done_at INTEGER,
+    told_at INTEGER
+  );
+  CREATE INDEX trades_by_status ON trades (status, id);
+  CREATE TABLE pocket_worth (
+    real_at INTEGER PRIMARY KEY,
+    lamports INTEGER NOT NULL
+  );
+  `,
 ];
 
 /**
@@ -628,6 +669,7 @@ interface Saved {
   mail: MailState;
   memory: MemoryState;
   mind: SessionState;
+  pocket: PocketState;
   questions: QuestionState;
   seal: string;
   world: World;
@@ -818,6 +860,14 @@ export const loadCoin = (sql: SqlStorage): CoinState =>
 
 export const saveCoin = (sql: SqlStorage, state: CoinState): void => {
   saveState(sql, "coin", state);
+};
+
+/** Kotako's pocket, or null before it has been given anything. */
+export const loadPocket = (sql: SqlStorage): PocketState | null =>
+  loadState(sql, "pocket");
+
+export const savePocket = (sql: SqlStorage, state: PocketState): void => {
+  saveState(sql, "pocket", state);
 };
 
 /** What Kotako remembers. Before the first sleep, that is nothing. */

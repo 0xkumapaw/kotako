@@ -400,6 +400,7 @@ const AT_WORK: ReadonlyMap<ActivityKind, FaceName> = new Map([
   ["browsing", "focused"],
   ["eat", "munching"],
   ["greet", "delighted"],
+  ["trading", "curious"],
   ["with_calf", "delighted"],
   ["inspecting", "curious"],
   ["listen", "blissful"],

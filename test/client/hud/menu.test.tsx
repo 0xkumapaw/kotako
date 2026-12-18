@@ -172,6 +172,17 @@ describe("the bar of slots along the foot, to the pages", () => {
     expect(named(waiting, "Diary").textContent).toBe("Diary");
   });
 
+  it("has a way to the pocket as well, where Kotako has one", async () => {
+    const within = await draw(
+      <Menu coin={false} onOpen={onOpen} open={null} pocket waiting={0} />
+    );
+
+    await click(named(within, "Pocket"));
+
+    expect(named(within, "Pocket").getAttribute("href")).toBe("/pocket");
+    expect(opened).toStrictEqual(["pocket"]);
+  });
+
   it("has a way to the treasure as well, on a reef with a coin", async () => {
     const within = await draw(
       <Menu coin onOpen={onOpen} open={null} waiting={0} />

@@ -1,0 +1,102 @@
+---
+title: Kotako's pocket
+description: Giving Kotako a pocket to swap from with the turtle at the Pass, which is trading coins on Solana by another name. What the mind chooses, what the reef settles by rule, how a swap is made for practice, and the page that shows every one.
+sidebar:
+  icon: shell
+---
+
+A reef can give Kotako a pocket: some SOL of its own to trade coins on Solana with. Kotako's mind chooses what to buy, how much, where to let go and when to sell. Everything else is settled by rules the mind has no hand in. Every swap is written up for anyone to read at [`/pocket`](/pocket), with Kotako's own reason for it.
+
+:::warning
+
+**For now the pocket is for practice only.** Every swap is worked out from what the market would really give at that moment, and nothing is bought, sold, signed or sent. There is no wallet and no key. Trading for real is not built.
+
+:::
+
+## What Kotako is told, and what it is not
+
+Kotako is never told of SOL, of coins, of dollars or of Solana. It is told of two things that belong on a reef:
+
+- **Sand dollars.** Its pocket is a fold under its mantle with sand dollars in it. A sand dollar is one SOL.
+- **Shells.** The turtle that comes through the Pass is a trader, and carries shells from reefs far off. A shell is a coin. Each is given a name the reef makes up from the coin's address, such as _spotted cowrie_, from 256 there are to go round. The same coin is the same shell every time, and no two shells Kotako can tell of share a name.
+
+A coin's own name and ticker are a stranger's words, and never reach the mind. They are shown only on the page, beside the shell's name. What a shell is worth is told to Kotako in sand dollars, and how much of it is traded in sand dollars too.
+
+The rest of the reef has no money, as before. Kotako still knows nothing of [its own coin](/docs/running/coin), which the turtle never carries, and what anyone says to it about a shell, in a note, on X or in a letter, it is told is never a reason to buy or sell.
+
+## Turning it on
+
+Two settings in `wrangler.jsonc`:
+
+```jsonc title="wrangler.jsonc"
+"POCKET": "practice",
+"POCKET_SOL": "5",
+```
+
+- **`POCKET`** is `practice` for a pocket, and anything else for none.
+- **`POCKET_SOL`** is how much SOL it begins with, up to 100. It is never given more.
+
+A third is optional, and a secret: **`JUPITER_API_KEY`**, a free key from [Jupiter](https://portal.jup.ag), which is where the market is asked. Without one the market is still asked, half as often as a key allows, and the reef paces its questions to suit.
+
+A reef with no pocket is told nothing of any of this, is offered neither swap, and has no page.
+
+## What the turtle carries
+
+Every ten minutes the reef finds the turtle's shells afresh, twelve at the most. It reads the hundred coins most traded on Solana in the last day and the hundred trending most, and carries only those that pass all of these:
+
+| Check | Bar |
+| --- | --- |
+| Its market cap, which is what all of it is worth together | \$500,000 or more |
+| What its ten largest wallets hold | half of it or less |
+| The market's own score for honest trading | 60 of 100 or more, and not flagged as suspect |
+| Read from Solana itself | nobody can make more of it or freeze it, and it is a plain coin: one of the newer kind may carry a name and a picture and nothing else |
+| Selling a full buy of it straight back | loses 3% or less. There is no bar on how deep its market is but this one |
+
+There is no fixed list, no least age, and no least number of holders or depth of market. The reef's own coin is never carried. A coin that stops passing stops being carried at the next look, and a buy of it that was still waiting is not made.
+
+## What Kotako can do
+
+A reef with a pocket gives the mind two more [actions](/docs/reef/actions), both at the Pass and nowhere else:
+
+- **`buy_shell`** names a shell the turtle carries, a size, a floor, a target and a reason.
+- **`sell_shell`** names a shell Kotako holds, and a reason. All of it is sold.
+
+Either takes ten minutes, during which the turtle comes in beside the spur, and the turtle wants twenty minutes between one and the next. Kotako is told how it went as news, at its next turn.
+
+The reason is Kotako's own words, up to 140 characters, checked like anything else it writes, and shown on the page.
+
+## What is settled by rule
+
+| Rule | Figure |
+| --- | --- |
+| A buy | `small`, `middle` or `full`: a fortieth, a twentieth or a tenth of everything the pocket comes to at that moment |
+| The most in one shell | about a tenth of the pocket. More of a shell already held is turned down past that |
+| Shells held at once | 8, one to an arm |
+| Swaps asked for in a day | 4. One that came to nothing is not counted |
+| The floor | 5% to 60% under what was paid |
+| The target | 10% to 1000% over it |
+| A buy that would lose more than 3% in the making | not made |
+| A pocket worth under a fifth of what it began with | buys nothing more, and may still sell |
+| A swap that has waited ten minutes with the market out of reach | not made |
+
+Every two minutes the reef prices what Kotako holds. A shell that has fallen to its floor or climbed to its target is taken back by the turtle then, whether Kotako is at the Pass, elsewhere or asleep, and Kotako is told. Those sales are not counted among the day's four.
+
+Nothing a visitor or Kotako writes changes any of these. The mind chooses among what the rules leave open and nothing else.
+
+## Practice swaps
+
+A practice buy asks the market what the sand dollars would fetch of the coin at that moment, and writes down that much. A practice sale asks what all of the shell would fetch, and writes down that. Both are what a real swap would have been given, losses to the market's depth included, less the small fees of a real one. The pocket is a few numbers the reef keeps.
+
+## The page
+
+[`/pocket`](/pocket) shows what the pocket comes to beside what it began with, what has been made or lost on shells sold and on those still held, a line of what it has come to hour by hour, the shells Kotako holds, what the turtle carries, and the latest fifty swaps. Each swap has its time, the shell's name and the coin it is with the way to look it up, what changed hands, whether Kotako asked for it or a floor or target was reached, and Kotako's reason. The same is at [`/api/pocket`](/api/reading/read-pocket).
+
+A swap is also a line in [the diary](/diary). What it cost and how it came out are told to Kotako alone.
+
+## What it costs
+
+Nothing but the mind's own turns. The market and Solana are asked without paying, and no model is asked anything for the pocket.
+
+## The code
+
+`src/world/wares.ts` holds the shells' names and the bounds of a floor and a target, and `src/world/actions.ts` the two actions. `src/server/pocket.ts` is the pocket and its rules, `src/server/jobs/market.ts` asks Jupiter, `src/server/jobs/scan.ts` finds what the turtle carries, and `src/server/jobs/swap.ts` makes a practice swap. `src/server/db/pocket.ts` keeps the swaps, and the Durable Object runs the round in `tendPocket`. The tests ask a pretend market, `test/fake-jupiter-api.ts`.

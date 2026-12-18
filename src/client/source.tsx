@@ -9,6 +9,7 @@ const LINK =
 /** The pages of this site that an event can point to, and what to call them. */
 const OWN: ReadonlyMap<string, string> = new Map([
   ["/gallery", "See it in the gallery"],
+  ["/pocket", "See it in Kotako’s pocket"],
 ]);
 
 /** The only kinds of address a link out of this site may have. */
@@ -38,7 +39,7 @@ const siteOf = (link: string): string | null => {
 
 /**
  * The link beside something that happened. For something Kotako made it goes
- * to the gallery. For a page Kotako read on the web it goes there, for a
+ * to the gallery, and for a swap with the turtle to the page on its pocket. For a page Kotako read on the web it goes there, for a
  * visitor to read it too: it opens apart from this site, and passes nothing
  * on about where it came from.
  *

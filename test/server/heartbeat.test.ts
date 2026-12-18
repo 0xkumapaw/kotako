@@ -733,6 +733,37 @@ describe("checking Kotako's words", () => {
     expect(next.events).toHaveLength(0);
   });
 
+  it("never swaps with the turtle for a reason that fails it", async () => {
+    const start = fresh();
+
+    const world = {
+      ...start.world,
+      creature: {
+        ...start.world.creature,
+        activity: {
+          ...start.world.creature.activity,
+          placeId: "pass" as const,
+        },
+      },
+    };
+
+    const swap: Action = {
+      shell: "pink whelk",
+      type: "sell_shell",
+      why: "something unkind",
+    };
+
+    const refused = scripted([swap], "Just because.", unfit);
+    const allowed = scripted([swap]);
+    const not = await beat(world, start.loop, refused.mind, START);
+    const done = await beat(world, start.loop, allowed.mind, START);
+
+    expect(refused.results[0]).toMatchObject({ ok: false });
+    expect(not.world.creature.activity.kind).toBe("idle");
+    expect(allowed.results[0]).toMatchObject({ ok: true });
+    expect(done.world.creature.activity.kind).toBe("trading");
+  });
+
   it("never looks up words that fail it either", async () => {
     const start = fresh();
 

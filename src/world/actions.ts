@@ -12,6 +12,8 @@ import {
   POST_SECONDS,
   THINK_COOLDOWN_SECONDS,
   THINK_SECONDS,
+  TRADE_COOLDOWN_SECONDS,
+  TRADE_SECONDS,
   USES,
   WANDER_COOLDOWN_SECONDS,
   WANDER_SECONDS,
@@ -53,6 +55,17 @@ import type { PlaceId } from "./map.ts";
 import { PLACES, findRoute, isPlaceId } from "./map.ts";
 import type { Written } from "./posts.ts";
 import { POST_MAX_WEIGHT, tidyHandle, tidyPost, tidyReply } from "./posts.ts";
+import type { BuySize } from "./wares.ts";
+import {
+  FLOOR_LEAST,
+  FLOOR_MOST,
+  TARGET_LEAST,
+  TARGET_MOST,
+  TRADE_PLACE,
+  WHY_MAX_LENGTH,
+  isFloor,
+  isTarget,
+} from "./wares.ts";
 import type { AdvancedWorld, World, WorldEvent } from "./world.ts";
 import { advanceWorld } from "./world.ts";
 
@@ -81,6 +94,19 @@ export type Action =
   | { type: "reply"; to: string; text: string }
   | { type: "play_with_fish" }
   | { type: "write_to_calf"; text: string }
+  | {
+      type: "buy_shell";
+      /** The shell, by the name the turtle's shells are told under. */
+      shell: string;
+      size: BuySize;
+      /** How far under what was paid the turtle is to take it back, in percent. */
+      floor: number;
+      /** How far over what was paid is enough, in percent. */
+      target: number;
+      /** Why, in Kotako's own words. */
+      why: string;
+    }
+  | { type: "sell_shell"; shell: string; why: string }
   | { type: "write"; to: string; text: string }
   | { type: "say"; text: string }
   | { type: "wait"; minutes: number };
@@ -111,6 +137,9 @@ export const MAKE_KEY = "make";
 
 /** The key that writing to the whale's calf goes by in the cooldowns. */
 export const CALF_KEY = "calf";
+
+/** The key that a swap with the turtle goes by in the cooldowns. */
+export const TRADE_KEY = "trade";
 
 /** The key that writing a letter goes by in the list of recent actions. */
 export const WRITE_KEY = "write";
@@ -149,6 +178,14 @@ export const labelAction = (action: Action): string => {
 
     case "write": {
       return `write to ${action.to.trim()} "${action.text}"`;
+    }
+
+    case "buy_shell": {
+      return `buy_shell ${action.shell.trim()} ${action.size}`;
+    }
+
+    case "sell_shell": {
+      return `sell_shell ${action.shell.trim()}`;
     }
 
     case "browse": {
@@ -815,6 +852,94 @@ const startCalf = (world: World, text: string, at: number): Acted => {
   };
 };
 
+/** A swap with the turtle, either way round. */
+type Swap = Extract<Action, { type: "buy_shell" | "sell_shell" }>;
+
+/** What is wrong with a swap as it was asked for, or null if nothing is. */
+const whyNotSwap = (swap: Swap): string | null => {
+  const why = swap.why.trim();
+
+  if (swap.shell.trim().length === 0) {
+    return "You went to the turtle without a shell in mind.";
+  }
+
+  if (why.length === 0 || why.length > WHY_MAX_LENGTH) {
+    return why.length === 0
+      ? "A swap needs a reason you could say out loud. Say why."
+      : `That is too much of a reason. Keep it to ${WHY_MAX_LENGTH} characters or fewer.`;
+  }
+
+  if (swap.type === "sell_shell") {
+    return null;
+  }
+
+  if (!isFloor(swap.floor)) {
+    return `Set a floor from ${FLOOR_LEAST} to ${FLOOR_MOST}: how many percent under what you paid you would let it go at.`;
+  }
+
+  return isTarget(swap.target)
+    ? null
+    : `Set a target from ${TARGET_LEAST} to ${TARGET_MOST}: how many percent over what you paid would be enough.`;
+};
+
+/**
+ * Has Kotako swap with the turtle at the Pass, and stay by it while the
+ * swap is done. The world knows nothing of what a shell is worth or whether
+ * the turtle has it: it says only where Kotako has to be, that the swap
+ * says what it must, and how long it takes. The rest is for the server to
+ * say.
+ */
+const startSwap = (world: World, swap: Swap, at: number): Acted => {
+  const here = world.creature.activity.placeId;
+  const pass = PLACES[TRADE_PLACE].name;
+
+  if (here !== TRADE_PLACE || world.creature.activity.landmark !== undefined) {
+    return refuse(
+      world,
+      at,
+      `The turtle only comes through ${pass}. You would have to be there.`,
+      `Kotako wanted to swap a shell, but the turtle only comes through ${pass}.`
+    );
+  }
+
+  const wrong = whyNotSwap(swap);
+
+  if (wrong !== null) {
+    return refuse(
+      world,
+      at,
+      wrong,
+      "Kotako went to swap with the turtle and got in a muddle."
+    );
+  }
+
+  const readyAt = world.cooldowns[TRADE_KEY] ?? 0;
+
+  if (readyAt > at) {
+    return refuse(
+      world,
+      at,
+      `The turtle has swum off for a turn about. Give it another ${describeSpan(readyAt - at)}.`,
+      "Kotako had another swap in mind, but the turtle had swum off for a turn about."
+    );
+  }
+
+  const endsAt = at + TRADE_SECONDS * SECOND;
+
+  return start(
+    world,
+    {
+      endsAt,
+      kind: "trading",
+      placeId: here,
+      rewarding: world.creature.needs.company < REWARD_BELOW,
+      startedAt: at,
+    },
+    TRADE_KEY,
+    { key: TRADE_KEY, until: endsAt + TRADE_COOLDOWN_SECONDS * SECOND }
+  );
+};
+
 /** What Kotako wrote for X as it would go out, or why it could not. */
 export const writtenFor = (
   action: Extract<Action, { type: "post" | "reply" }>
@@ -1118,6 +1243,16 @@ const startThink = (world: World, at: number): Acted => {
   );
 };
 
+/** The last two things there are to do: a wait, or a swap with the turtle. */
+const waitOrSwap = (
+  world: World,
+  action: Swap | Extract<Action, { type: "wait" }>,
+  at: number
+): Acted =>
+  action.type === "wait"
+    ? startWait(world, action.minutes, at)
+    : startSwap(world, action, at);
+
 /**
  * Carries out one action at the given moment, or refuses it. A refusal
  * changes nothing except Kotako's mood, which takes a knock.
@@ -1174,7 +1309,7 @@ export const act = (
   } else if (action.type === "write_to_calf") {
     acted = startCalf(current, action.text, at);
   } else {
-    acted = startWait(current, action.minutes, at);
+    acted = waitOrSwap(current, action, at);
   }
 
   return { ...acted, events: [...advanced.events, ...acted.events] };

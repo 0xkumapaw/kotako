@@ -12,6 +12,7 @@ export const PAGES = [
   { href: "/gifts", id: "gifts", label: "Gifts" },
   { href: "/brain", id: "brain", label: "Brain" },
   { href: "/treasure", id: "treasure", label: "Treasure" },
+  { href: "/pocket", id: "pocket", label: "Pocket" },
 ] as const;
 
 /**

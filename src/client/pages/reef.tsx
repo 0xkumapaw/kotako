@@ -61,6 +61,7 @@ import { Gallery } from "../panels/gallery.tsx";
 import { Gifts } from "../panels/gifts.tsx";
 import { Memories } from "../panels/memories.tsx";
 import type { PageProps } from "../panels/page.tsx";
+import { Pocket } from "../panels/pocket.tsx";
 import portrait from "../panels/stamps/kotako-portrait.webp?url";
 import { Treasure } from "../panels/treasure.tsx";
 import type { CardLine } from "../postcard/line.ts";
@@ -102,6 +103,7 @@ const TITLES: Readonly<Record<PanelId, string>> = {
   gallery: "Gallery",
   gifts: "Gifts",
   memories: "Memories",
+  pocket: "Kotako’s pocket",
   treasure: "Treasure",
 };
 
@@ -124,6 +126,7 @@ const CONTENTS: Readonly<
   diary: Diary,
   gifts: Gifts,
   memories: Memories,
+  pocket: Pocket,
   treasure: Treasure,
 };
 
@@ -825,6 +828,7 @@ export const Reef = ({ opened }: IslandProps) => {
           <Menu
             coin={state?.coin !== undefined}
             onOpen={open}
+            pocket={state?.pocket === true}
             open={panel}
             waiting={inDoorstep(state)}
           />

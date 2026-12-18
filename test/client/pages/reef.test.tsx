@@ -64,17 +64,19 @@ const NAMES: Readonly<Record<PanelId, string>> = {
   gallery: "Gallery",
   gifts: "Gifts",
   memories: "Memories",
+  pocket: "Kotako’s pocket",
   treasure: "Treasure",
 };
 
 /**
  * The name on the tab for each page that asks the reef for what it shows,
  * and which page it is. The one on the treasure is there only on a reef
- * with a coin, and asks for nothing.
+ * with a coin, and asks for nothing. The one on the pocket is there only
+ * where Kotako has a pocket.
  */
-const WAYS = PANELS.filter(({ id }) => id !== "treasure").map(
-  ({ id, label }) => [label, id] as const
-);
+const WAYS = PANELS.filter(
+  ({ id }) => id !== "treasure" && id !== "pocket"
+).map(({ id, label }) => [label, id] as const);
 
 /** A reef that has read its coin: one holder, and a little in the treasury. */
 const COIN: CoinOnReef = {
@@ -677,6 +679,21 @@ describe("a page beside the reef", () => {
     expect(wordsOf(find(`${PAGE} code`))).toBe(COIN.mint);
     // All but what is planted, which is asked for by itself.
     expect(asked.map(pathOf)).toStrictEqual(["/api/plants"]);
+  });
+
+  it("has no way to the pocket on a reef where Kotako has none", async () => {
+    await visit(world);
+
+    expect(seek(`${MENU} a[aria-label="Pocket"]`)).toBeNull();
+  });
+
+  it("is the pocket where Kotako has one, asked of the reef", async () => {
+    await visit({ ...world, pocket: true });
+    await pressWay("Pocket");
+
+    expect(wordsOf(find(`${PAGE} h2`))).toBe(NAMES.pocket);
+    expect(location.pathname).toBe("/pocket");
+    expect(asked.map(pathOf)).toStrictEqual(["/api/pocket"]);
   });
 
   it("has what holders have planted in the picture", async () => {

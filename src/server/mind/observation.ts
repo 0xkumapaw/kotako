@@ -137,6 +137,13 @@ export interface Observation {
     here: boolean;
     readyInSeconds: number;
   } | null;
+  /**
+   * Kotako's pocket, on a reef where it has one: the sand dollars loose in
+   * it, the shells it holds, and, while Kotako is at the Pass, the turtle
+   * and what it carries. The world knows nothing of the pocket, so the
+   * server fills it in. Every figure is in sand dollars.
+   */
+  pocket: PocketSeen | null;
   /** The workbench, if Kotako is where it is, and when it can be used. */
   workbench: { readyInSeconds: number } | null;
   /**
@@ -187,6 +194,59 @@ export interface Observation {
   madeToday: string | null;
 }
 
+/** A shell Kotako holds, as Kotako is told of it. */
+export interface ShellSeen {
+  shell: string;
+  /** What was given for it, and what it would fetch now. */
+  cost: number;
+  worth: number;
+  /** Where the turtle takes it back unasked, in percent of what was given. */
+  floor: number;
+  target: number;
+}
+
+/** A shell the turtle carries, as Kotako is told of it. */
+export interface WareSeen {
+  shell: string;
+  /** How its worth has moved in the last hour, six hours and day, in percent. */
+  h1: number | null;
+  h6: number | null;
+  h24: number | null;
+  /** How much of it changed hands in the last day. */
+  traded: number;
+  /** How deep its market is. */
+  depth: number;
+  /** How many hold it, and how that number moved in the last day, in percent. */
+  holders: number;
+  holderChange: number | null;
+  /** How many more took it up than let it go in the last day. */
+  netBuyers: number | null;
+}
+
+/** The turtle as Kotako finds it at the Pass. */
+export interface TurtleSeen {
+  /** How long until the turtle is back from its turn about. */
+  readyInSeconds: number;
+  /** How many of the day's swaps are left. */
+  tradesLeft: number;
+  /** Whether the pocket has come to too little to buy with. */
+  light: boolean;
+  /** What a small, a middle and a full buy would come to just now. */
+  sizes: { small: number; middle: number; full: number };
+  wares: WareSeen[];
+}
+
+/** Kotako's pocket, as Kotako is told of it. */
+export interface PocketSeen {
+  /** The sand dollars in no shell. */
+  loose: number;
+  /** Everything it comes to. */
+  worth: number;
+  held: ShellSeen[];
+  /** Null anywhere but at the Pass. */
+  turtle: TurtleSeen | null;
+}
+
 /** What memory adds to an observation. */
 export type Remembered = Pick<Observation, "recalled" | "known"> &
   Partial<
@@ -204,6 +264,7 @@ export type Remembered = Pick<Observation, "recalled" | "known"> &
       | "calf"
       | "letters"
       | "mail"
+      | "pocket"
     >
   >;
 
@@ -385,6 +446,7 @@ export const observe = (
     news,
     phase: dayPhase(at),
     place,
+    pocket: null,
     recalled: [],
     secondsUntilBedtime: toSeconds(bedtimeAt(at) - at),
     use: {

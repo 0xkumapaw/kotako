@@ -35,6 +35,7 @@ const NAMES: Readonly<Record<PanelId, string>> = {
   gallery: "Gallery",
   gifts: "Gifts",
   memories: "Memories",
+  pocket: "Kotako’s pocket",
   treasure: "Treasure",
 };
 

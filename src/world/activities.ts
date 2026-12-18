@@ -36,6 +36,7 @@ export type ActivityKind =
   | "posting"
   | "with_fish"
   | "with_calf"
+  | "trading"
   | "making"
   | "writing"
   | "sleeping"
@@ -186,6 +187,16 @@ const FISH_PLAY_GAIN = 0.25;
 export const CALF_SECONDS = 3 * MINUTES;
 export const CALF_COOLDOWN_SECONDS = 4 * MINUTES;
 const CALF_GAIN = 0.3;
+
+/**
+ * Looking over shells with the turtle at the Pass, on a reef where Kotako has a
+ * pocket: Kotako stays by the turtle while it is done. The turtle swims off
+ * for a turn about afterwards, so there is a wait before the next swap. It
+ * is a little company.
+ */
+export const TRADE_SECONDS = 10 * MINUTES;
+export const TRADE_COOLDOWN_SECONDS = 20 * MINUTES;
+const TRADE_GAIN = 0.2;
 
 /**
  * The Wreck has a second thing to do as well: making one thing, start to
@@ -351,6 +362,10 @@ const activityRates = (activity: Activity): Needs => {
 
   if (activity.kind === "with_calf") {
     rates.company = CALF_GAIN / CALF_SECONDS;
+  }
+
+  if (activity.kind === "trading") {
+    rates.company = TRADE_GAIN / TRADE_SECONDS;
   }
 
   if (activity.kind === "making") {

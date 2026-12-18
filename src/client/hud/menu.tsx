@@ -6,6 +6,7 @@ import {
   Gift,
   History,
   Images,
+  Shell,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -24,6 +25,7 @@ const ICONS: Readonly<Record<PanelId, LucideIcon>> = {
   gallery: Images,
   gifts: Gift,
   memories: History,
+  pocket: Shell,
   treasure: Gem,
 };
 
@@ -90,9 +92,16 @@ const Way = ({ panel, current, count, onOpen }: WayProps) => {
   );
 };
 
-/** The panels a reef has a slot for: all of them, if it has a coin. */
-const shownOn = (coin: boolean): readonly Panel[] =>
-  coin ? PANELS : PANELS.filter((panel) => panel.id !== "treasure");
+/**
+ * The panels a reef has a slot for: all of them, but the one on the
+ * treasure where there is no coin, and the one on Kotako's pocket where
+ * Kotako has none.
+ */
+const shownOn = (coin: boolean, pocket: boolean): readonly Panel[] =>
+  PANELS.filter(
+    (panel) =>
+      (coin || panel.id !== "treasure") && (pocket || panel.id !== "pocket")
+  );
 
 interface MenuProps {
   /** The panel that is open, if one is. */
@@ -103,6 +112,8 @@ interface MenuProps {
   waiting: number;
   /** Whether the reef has a coin, and so a page on it to go to. */
   coin: boolean;
+  /** Whether Kotako has a pocket, and so a page on it to go to. */
+  pocket?: boolean;
 }
 
 /**
@@ -110,18 +121,25 @@ interface MenuProps {
  * along the foot of the screen, with the name of each page written on it,
  * or on a phone its picture. Each is a link to its own address, which opens
  * it over the reef, and the one whose page is open stays marked. The way to
- * the gifts has how many are on the doorstep at its corner, and the one to
- * the treasure is there only on a reef with a coin. After a fine line come
+ * the gifts has how many are on the doorstep at its corner, the one to the
+ * treasure is there only on a reef with a coin, and the one to the pocket
+ * only where Kotako has one. After a fine line come
  * the four that are apart from the reef and open in a tab of the browser's:
  * the docs, the post office that has Kotako's letters, Kotako's code on
  * GitHub and its account on X.
  */
-export const Menu = ({ open, onOpen, waiting, coin }: MenuProps) => (
+export const Menu = ({
+  open,
+  onOpen,
+  waiting,
+  coin,
+  pocket = false,
+}: MenuProps) => (
   <nav
     aria-label="More about Kotako"
     className={`${PANE} flex w-full max-w-sm items-center gap-0.5 p-1 [--pane-round:999px] sm:w-auto sm:max-w-none sm:px-1.5`}
   >
-    {shownOn(coin).map((panel) => (
+    {shownOn(coin, pocket).map((panel) => (
       <Way
         count={panel.id === "gifts" ? waiting : 0}
         current={panel.id === open}

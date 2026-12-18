@@ -72,6 +72,7 @@ export type WorldEventKind =
   | "refused"
   | "said"
   | "slept"
+  | "traded"
   | "woke";
 
 /** Something that happened, written for people watching. */

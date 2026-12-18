@@ -118,9 +118,15 @@ export const ferryThrough = (progress: number): Ferry => {
   return { ...comingIn, heading: comingIn.heading + Math.PI * swung };
 };
 
+/** What Kotako does that the turtle comes in for: a greeting, and a swap. */
+const COMES_IN_FOR: ReadonlySet<Activity["kind"]> = new Set([
+  "greet",
+  "trading",
+]);
+
 /** Where the ferry is, or null when there is no ferry. */
 export const ferryAt = (activity: Activity, now: number): Ferry | null => {
-  if (activity.kind !== "greet" || activity.endsAt === null) {
+  if (!COMES_IN_FOR.has(activity.kind) || activity.endsAt === null) {
     return null;
   }
 

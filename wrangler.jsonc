@@ -120,6 +120,13 @@
     // sends the burn, and needs nothing of the reef's. With it off, what is
     // planted already stays.
     "PLANTING": "on",
+    // Kotako's pocket, which it swaps with the turtle from: "practice" for
+    // swaps that are worked out from the market and never made, or anything
+    // else for no pocket. `POCKET_SOL` is how much SOL it begins with, and
+    // it is never given more. Nothing is signed or sent for it, and it needs
+    // no wallet.
+    "POCKET": "practice",
+    "POCKET_SOL": "5",
     // The post office Kotako writes to other creatures through, and the
     // domain Kotako is on its roster as. They do nothing until Kotako's key
     // is set, with `wrangler secret put MAIL_KEY`: the private half of the

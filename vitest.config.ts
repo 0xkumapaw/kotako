@@ -31,6 +31,11 @@ const BINDINGS = {
   PEARL_SOL: "",
   // Nor is there anything to plant, but on that same reef.
   PLANTING: "",
+  // And Kotako has no pocket, whatever `wrangler.jsonc` gives it: a reef
+  // with one asks the market, and no test's Worker may reach the network.
+  // A test that swaps gives its world a pocket and a pretend market
+  // (`test/fake-jupiter-api.ts`).
+  POCKET: "",
   // And no wallet to send a shell from, whatever a local .dev.vars has set:
   // a test that sends one gives its world a wallet only the tests have.
   SHELL_WALLET_SECRET_KEY: "",

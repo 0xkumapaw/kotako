@@ -25,6 +25,7 @@ The server holds the world, and every viewer is connected to it over a WebSocket
 | `gifts` | What is on the doorstep, and the last few things Kotako kept |
 | `letters` | For a Kotako with [post](/docs/mind/mail): how many letters wait in the hollow under the Mooring's block for Kotako to collect |
 | `coin` | On a reef with [a coin](/docs/running/coin): its largest holders, when one last bought a good deal, and what the treasury holds |
+| `pocket` | `true` on a reef where Kotako has [a pocket](/docs/running/pocket), and so a page on it. What is in it is asked for at `/api/pocket` |
 | `planted` | How many things holders have [planted](/docs/viewer/fish#planting-something), where any have been. What and where they are is asked for at `/api/plants` whenever this changes |
 
 Nothing a viewer sends can change the world. The one thing the server listens for is what a visitor asks of [the fish they swim as](/docs/viewer/fish) and the wallet it goes by, with what that wallet burned the coin to plant, and a fish is not part of the world: it runs the same with none.

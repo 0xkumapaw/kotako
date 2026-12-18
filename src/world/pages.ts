@@ -301,3 +301,82 @@ export interface PlantsPage {
   /** How many coins have been burned for what is planted, in all. */
   burned: number;
 }
+
+/** A shell of the turtle's as anyone may see it: what Kotako calls it, and what it is. */
+export interface ShellNamed {
+  /** What Kotako knows it as. Its own name is never told to Kotako. */
+  shell: string;
+  /** Its ticker, where that is plain enough to show. */
+  symbol: string | null;
+  /** The coin's address on Solana, which is the way to look it up. */
+  mint: string;
+}
+
+/** A shell Kotako holds. */
+export interface HeldShell extends ShellNamed {
+  /** What was given for it in all, in SOL. */
+  cost: number;
+  /** What it was worth when it was last priced, in SOL. */
+  worth: number;
+  /** How far under what was given the turtle takes it back, in percent. */
+  floor: number;
+  /** How far over what was given is enough, in percent. */
+  target: number;
+  /** When it was first bought, in real time. */
+  boughtAt: number;
+}
+
+/** One swap with the turtle that is over, whichever way it went. */
+export interface PocketTrade extends ShellNamed {
+  id: number;
+  side: "buy" | "sell";
+  /** Whether Kotako asked for it, or a floor or a target was reached. */
+  cause: "asked" | "floor" | "target";
+  /** Why, in Kotako's own words. Null for one the turtle made unasked. */
+  why: string | null;
+  /** When it was over, in real time. */
+  at: number;
+  /** Whether anything changed hands. */
+  made: boolean;
+  /** The SOL given for a buy or got for a sale. Null if it was not made. */
+  sol: number | null;
+  /** How many of the coin changed hands. */
+  coins: number | null;
+  /** For a sale, what the shell had cost, in SOL. */
+  cost: number | null;
+  /** For a buy, the floor and the target Kotako set, in percent. */
+  floor: number | null;
+  target: number | null;
+  /** Whether it was made for practice, with nothing really swapped. */
+  practice: boolean;
+  /** The name a real swap goes by on Solana. */
+  signature: string | null;
+}
+
+/** Kotako's pocket, and every swap it has made, for anyone to read. */
+export interface PocketPage {
+  /** Whether the swaps are for practice, with nothing really swapped. */
+  practice: boolean;
+  /** What the pocket began with, in SOL. */
+  seed: number;
+  /** The SOL that is in no shell. */
+  sol: number;
+  /** Everything the pocket comes to now, in SOL. */
+  worth: number;
+  /** What every shell sold came to over what it cost, in SOL. */
+  realised: number;
+  /** What the shells held are worth over what they cost, in SOL. */
+  open: number;
+  /** How many shells were sold for more than they cost, and for less. */
+  wins: number;
+  losses: number;
+  /** How many swaps have been made in all. */
+  made: number;
+  held: HeldShell[];
+  /** What the turtle carries just now. */
+  carried: ShellNamed[];
+  /** The latest swaps, newest first. */
+  trades: PocketTrade[];
+  /** What the pocket has come to over time, in SOL, oldest first. */
+  line: { at: number; worth: number }[];
+}

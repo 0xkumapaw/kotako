@@ -567,12 +567,13 @@ describe("staging Kotako at the water's edge", () => {
 });
 
 describe("the spots Kotako steps over to", () => {
-  it("are on dry ground, except the two that are out over the water", () => {
+  it("are on dry ground, except those that are out over the water", () => {
     const wet = Object.entries(SPOTS)
       .filter(([, spot]) => heightAt(spot.at) < 0.3)
       .map(([kind]) => kind);
 
-    expect(wet).toStrictEqual(["greet", "play"]);
+    // The turtle is met out on the spur, for a greeting and for a swap.
+    expect(wet).toStrictEqual(["greet", "play", "trading"]);
   });
 
   it("put Kotako on the spur to meet the ferry, and in the shallows to paddle", () => {

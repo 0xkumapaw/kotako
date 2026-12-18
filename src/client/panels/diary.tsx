@@ -9,6 +9,7 @@ import {
   Search,
   Send,
   Share,
+  Shell,
   Stamp,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -58,6 +59,7 @@ const MARKS: ReadonlyMap<DiaryEntry["kind"], LucideIcon> = new Map([
   ["posted", Send],
   ["read", Search],
   ["said", MessageCircle],
+  ["traded", Shell],
 ]);
 
 interface MarkProps {

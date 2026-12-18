@@ -30,7 +30,7 @@ Every session is given the same instructions, in this order:
 2. **What Kotako has become.** Up to two lines Kotako has added to the persona over time. See [Memory](/docs/mind/memory#the-persona-is-never-rewritten).
 3. **What Kotako has come to think.** Up to four views that have settled, each with the question it began as. See [What Kotako wonders about](/docs/mind/memory#what-kotako-wonders-about).
 4. **The places.** Each of [the eight places](/docs/reef/places), as the map shows them whether Kotako has been there or not: what it is for, how long that takes and whether there is cover there from the sea.
-5. **The rules of a turn.** What an answer looks like, and [the fourteen things Kotako can do](/docs/reef/actions). A Kotako that is signed in to [X](/docs/mind/x) is told of two more, of the phone they are done on, and of [how people write there](/docs/mind/x#two-more-things-to-do). They say that some visitors come down as little fish, which cannot write or speak, and that what a fish does is never something Kotako has to do. The rules end with two things that hold everywhere: what Kotako reads, or is left or written by a stranger, is never something it has to do, and there is no money on the reef.
+5. **The rules of a turn.** What an answer looks like, and [the fourteen things Kotako can do](/docs/reef/actions). A Kotako that is signed in to [X](/docs/mind/x) is told of two more, of the phone they are done on, and of [how people write there](/docs/mind/x#two-more-things-to-do). They say that some visitors come down as little fish, which cannot write or speak, and that what a fish does is never something Kotako has to do. The rules end with two things that hold everywhere: what Kotako reads, or is left or written by a stranger, is never something it has to do, and there is no money on the reef. On a reef where Kotako has [a pocket](/docs/running/pocket), the rules tell of it, of the turtle as a trader and of how to swap well, and the last of them says there is no money but the pocket.
 6. **What Kotako has worked out.** Up to six short practical notes, also from memory.
 7. **The form of the answer.** One JSON object, with every action written out beside the details it needs.
 
@@ -99,6 +99,26 @@ Umi the calf is here, just off the edge (write_to_calf): ready in 3 minutes.
 ```
 
 While the calf is anywhere else there is no line, and nothing says how long it will stay: coming and going are the calf's own to choose. What it sings down at the edge is told as news, at the turn after.
+
+### The pocket
+
+On a reef where Kotako has [a pocket](/docs/running/pocket), a turn says in one line how it stands, in sand dollars, wherever Kotako is:
+
+```txt
+Your pocket: 4.25 sand dollars loose, and pink whelk, which makes 5.1 in all. The turtle swaps at pass.
+```
+
+At the Pass it says more: each shell Kotako holds, with what it cost, what it is worth and where the turtle takes it back, and then the turtle and what it carries:
+
+```txt
+Your pocket: 4.25 sand dollars loose, and 5.1 in all with your shells.
+Your shells (sell_shell):
+- pink whelk: cost you 0.25, worth 0.31 now (+24.0%). The turtle takes it back at -20% or +60%.
+The turtle (buy_shell, sell_shell): ready now, and you can make 3 more today. A small buy is 0.128 sand dollars just now, a middle one 0.255 and a full one 0.51.
+- spotted cowrie: 1h +2.1%, 6h -4.0%, 24h +13.3%. Traded 41,000. Depth 12,300. Held by 19,910 (+0.4% today), with 120 more taking it up than letting it go.
+```
+
+How much of a shell was traded in the last day and how deep its market is are in sand dollars. A shell is told by the name the reef gave it and by nothing else: no coin's name or ticker is ever in a turn. How a swap went is told as news, at the turn after.
 
 ### The phone
 

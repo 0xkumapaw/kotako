@@ -40,4 +40,9 @@ interface Env {
    * is collected, and Kotako is offered nobody to write to.
    */
   MAIL_KEY?: string;
+  /**
+   * The reef's key for Jupiter, which says what the turtle's shells are
+   * worth. Without it the market is still asked, more slowly.
+   */
+  JUPITER_API_KEY?: string;
 }

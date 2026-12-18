@@ -8,6 +8,7 @@ export default defineMeta({
     "mail",
     "x",
     "coin",
+    "pocket",
     "admin",
     "deploying",
     "own-server",

@@ -129,6 +129,10 @@ const answer = async (
       return page(await kotako.readPlants());
     }
 
+    case "/api/pocket": {
+      return page(await kotako.readPocket());
+    }
+
     case X_CALLBACK: {
       return await finishSignIn(url, kotako);
     }

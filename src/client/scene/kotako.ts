@@ -344,6 +344,7 @@ const restingFor = (kind: ActivityKind, seconds: number): Partial<Pose> => {
     }
 
     case "wandering":
+    case "trading":
     case "inspecting": {
       return {
         headPitch: -0.14,

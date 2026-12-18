@@ -78,6 +78,7 @@ const KINDS: readonly ActivityKind[] = [
   "listen",
   "gaze",
   "greet",
+  "trading",
   "play",
 ];
 

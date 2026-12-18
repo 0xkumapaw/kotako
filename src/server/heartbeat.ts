@@ -286,6 +286,11 @@ const wordsOf = (action: Action): string | null => {
     return action.text;
   }
 
+  // Why a swap was made is Kotako's own words, and anyone can read them.
+  if (action.type === "buy_shell" || action.type === "sell_shell") {
+    return action.why;
+  }
+
   if (action.type === "rummage") {
     return action.query;
   }

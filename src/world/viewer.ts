@@ -45,6 +45,8 @@ export interface ViewerState {
   chest?: Pick<Piece, "id" | "width" | "height">[];
   /** Kotako's coin, on a reef that has one and has been able to read it. */
   coin?: CoinOnReef;
+  /** Whether Kotako has a pocket to swap with the turtle from, and a page on it. */
+  pocket?: true;
   /**
    * How many things holders have planted on the reef, on one where any have
    * been. What they are is asked for apart, as they only ever grow in number.

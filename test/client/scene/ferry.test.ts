@@ -115,6 +115,13 @@ describe("the ferry", () => {
     expect(ferryAt(visit, 0)).toMatchObject(FERRY_OFFING);
   });
 
+  it("comes in for a swap as it does for a greeting, to the same spot", () => {
+    expect(ferryAt({ ...visit, kind: "trading" }, 50_000)).toMatchObject(
+      FERRY_BERTH
+    );
+    expect(SPOTS.trading).toBe(SPOTS.greet);
+  });
+
   it("ties up beside the spur, not on it, where Kotako stands to meet it", () => {
     const greet = SPOTS.greet?.at ?? FERRY_BERTH;
 

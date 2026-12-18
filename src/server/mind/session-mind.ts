@@ -223,6 +223,7 @@ const KEPT_WHOLE: ReadonlySet<WorldEventKind> = new Set([
   "mailed",
   "posted",
   "read",
+  "traded",
 ]);
 
 /** The most of a day that is handed on to a new session. */
