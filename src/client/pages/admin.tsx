@@ -27,6 +27,7 @@ import {
   describeX,
   describeXDay,
   describeXTrouble,
+  describeXUnsent,
   dollars,
   returnedFromX,
   share,
@@ -331,6 +332,7 @@ const OnX = ({ x, now, onConnect, onDisconnect }: OnXProps) => {
   const [changing, setChanging] = useState(false);
   const signedIn = x.account !== null;
   const trouble = describeXTrouble(x, now);
+  const unsent = describeXUnsent(x, now);
 
   const change = async (): Promise<void> => {
     setChanging(true);
@@ -353,6 +355,7 @@ const OnX = ({ x, now, onConnect, onDisconnect }: OnXProps) => {
       <Rows>
         <Row term="Account">{describeX(x, now)}</Row>
         <Row term="Today">{describeXDay(x)}</Row>
+        {unsent === null ? null : <Row term="Not going out">{unsent}</Row>}
         {trouble === null ? null : <Row term="Last trouble">{trouble}</Row>}
       </Rows>
       {x.handle === null ? null : (

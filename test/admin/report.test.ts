@@ -168,6 +168,24 @@ describe("how Kotako is doing, as the admin commands say it", () => {
     ]);
   });
 
+  it("says when what Kotako writes for X is not going out", () => {
+    const x = {
+      account: { handle: "kotako_world", since: NOW - 24 * 3_600_000 },
+      failed: 2,
+      handle: "kotako_world",
+      posts: 2,
+      read: 0,
+      replies: 0,
+      trouble: null,
+      unsent: { count: 2, since: NOW - 7_200_000, why: "X answered 403." },
+      waiting: 0,
+    };
+
+    expect(reportStatus({ ...A_PAGE, x }, LAYOUT).split("\n")[10]).toBe(
+      "Not going out on X: The last 2 did not go out, the first of them 2 h ago. X answered 403."
+    );
+  });
+
   it("says nothing of X for a Kotako that has no name there", () => {
     const off = {
       account: null,

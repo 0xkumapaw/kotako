@@ -173,9 +173,28 @@ export const describeX = (x: XSeen, now: number): string => {
 export const describeXTrouble = (x: XSeen, now: number): string | null =>
   x.trouble === null ? null : `${x.trouble.why} (${ago(now, x.trouble.at)})`;
 
+/** What has not gone out on X since the last thing that did, if anything. */
+export const describeXUnsent = (x: XSeen, now: number): string | null => {
+  const unsent = x.unsent ?? null;
+
+  if (unsent === null) {
+    return null;
+  }
+
+  const since = ago(now, unsent.since);
+
+  return unsent.count === 1
+    ? `The last one did not go out, ${since}. ${unsent.why}`
+    : `The last ${unsent.count} did not go out, the first of them ${since}. ${unsent.why}`;
+};
+
+/** How many of the day's posts and answers failed, if any did. */
+const describeXFailed = ({ failed = 0 }: XSeen): string =>
+  failed === 0 ? "" : ` ${failed} did not go out.`;
+
 /** What has been written on X today, by Kotako and to Kotako, in a line. */
 export const describeXDay = (x: XSeen): string =>
-  `${x.posts} of ${POSTS_PER_DAY} posts and ${x.replies} of ${REPLIES_PER_DAY} answers written. ${x.waiting} waiting for an answer. ${x.read} read from X.`;
+  `${x.posts} of ${POSTS_PER_DAY} posts and ${x.replies} of ${REPLIES_PER_DAY} answers written.${describeXFailed(x)} ${x.waiting} waiting for an answer. ${x.read} read from X.`;
 
 const AND = new Intl.ListFormat("en", { type: "conjunction" });
 

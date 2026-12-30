@@ -16,6 +16,7 @@ import type {
   TestTold,
   XConnect,
   XOutcome,
+  Unsent,
   XSeen,
 } from "../world/admin.ts";
 import {
@@ -356,6 +357,7 @@ import {
 import type { Looked } from "./db/store.ts";
 import type { Mention, Queued } from "./db/x.ts";
 import {
+  KEPT_BACK,
   abandonPosts,
   abandonWeighing,
   beginPost,
@@ -380,6 +382,7 @@ import {
   untoldMentions,
   untoldPosts,
   waitingMentions,
+  unsentSince,
   writtenOn,
 } from "./db/x.ts";
 import { DEEPSEEK_PRICES } from "./deepseek.ts";
@@ -3644,9 +3647,9 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         session !== this.#xSession ||
         this.#restUntil(Date.now()) !== null
       ) {
-        error = "Kotako is not signed in to X, or is being kept in bed.";
+        error = KEPT_BACK.abed;
       } else if (next.mention !== null && !canAnswer(this.#sql, next.mention)) {
-        error = "The person who wrote is no longer taking answers.";
+        error = KEPT_BACK.quiet;
       } else {
         media = await this.#putUp(access, next);
         post = await sendPost(this.#xAsk, access, {
@@ -4753,6 +4756,23 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
     return near ? null : "There are no fish about you to play with just now.";
   }
 
+  /**
+   * What has failed at X since the last thing that went out. What failed
+   * before a sign-in is over with once Kotako is signed in again, and there
+   * is nothing to say for a Kotako its keeper has signed out. One that X
+   * signed out still has its trouble kept, and is still not posting.
+   */
+  #unsent(): Unsent | null {
+    const kept = loadX(this.#sql);
+    const account = this.#signedIn(kept);
+
+    if (account === null && kept.trouble === null) {
+      return null;
+    }
+
+    return unsentSince(this.#sql, account?.since ?? 0);
+  }
+
   /** Kotako's name on X, for the admin page. */
   #xSeen(real: number, day: number): XSeen {
     const kept = loadX(this.#sql);
@@ -4764,11 +4784,13 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
         account === null
           ? null
           : { handle: account.handle, since: account.since },
+      failed: written.failed,
       handle: this.#x()?.handle ?? null,
       posts: written.posts,
       read: this.#readsToday(real, kept),
       replies: written.replies,
       trouble: kept.trouble,
+      unsent: this.#unsent(),
       waiting: waitingMentions(this.#sql).length,
     };
   }
@@ -6640,6 +6662,7 @@ export class CreatureAgent extends Agent<Env, ViewerState | null> {
       // The loop keeps the reef's time, and the watch keeps real time.
       overdueMs: Math.max(0, at - loop.nextBeatAt) / this.#clockScale,
       spent: this.#spentUntil(real) !== null,
+      unsent: this.#unsent(),
     };
   }
 

@@ -1,6 +1,6 @@
 ---
 title: Keeping watch
-description: Knowing how a deployed Kotako is going. Cloudflare counts its visitors, and Kotako sends word when turns stop or the day's money is spent.
+description: Knowing how a deployed Kotako is going. Cloudflare counts its visitors, and Kotako sends word when turns stop, the day's money is spent or posts to X fail.
 sidebar:
   icon: bell
 ---
@@ -44,15 +44,18 @@ Two things to know:
 
 ## Being told when something is wrong
 
-Every five minutes Cloudflare runs the Worker's cron, and the cron has the world look itself over. The world looks for three things:
+Every five minutes Cloudflare runs the Worker's cron, and the cron has the world look itself over. The world looks for four things:
 
 | Trouble | When it counts |
 | --- | --- |
 | The heartbeat has stopped | The next heartbeat is ten minutes overdue |
 | The mind is failing | Five turns in a row have gone wrong |
 | The money is spent | The day's limit is reached, and Kotako is in bed for it |
+| Posts are not going out | The last two things Kotako wrote for [X](/docs/running/x) both failed |
 
 A turn fails now and then, and [the loop tries again](/docs/mind/loop#when-a-turn-fails), so one or two failures say nothing. Five in a row take more than a minute and mean something is wrong: most often the key, the model's name or Anthropic's API itself.
+
+One post that fails says little either. Two in a row, with nothing gone out between them, mean something stands in the way of them all: most often an account X has locked, or credit that has run out. All is well again when a post goes out, or when Kotako is signed in to X afresh. A post that was never put to X, because Kotako was paused or in bed, is not counted.
 
 Word is sent when what is wrong changes, and not again while it stays the same:
 
@@ -109,10 +112,11 @@ Each is a line or two in plain words. They are the watch's own, and none of them
 - "Kotako's heartbeat is 12 minutes overdue. Nothing on the reef is moving."
 - "Kotako's mind has failed 5 turns in a row, so Kotako is doing nothing. The last one said: 401 Incorrect API key provided."
 - "Kotako has spent the day's $10.00, and stays in bed until the first waking after the spending day ends, at midnight UTC."
+- "Kotako's last 2 posts did not go out on X. The last one said: X answered 403: Your account is temporarily locked."
 - "Kotako is well again."
 - "Kotako's world did not answer when asked how it is, so nothing on the reef is moving. It said: …"
 
-What a failed turn said, or a world that would not answer, is cut to 200 characters.
+What a failed turn or post said, or a world that would not answer, is cut to 200 characters.
 
 ### What it cannot tell you
 
@@ -120,7 +124,7 @@ The watch runs in the same Worker as Kotako. If Cloudflare is not running the Wo
 
 After a deploy that changes the cron, Cloudflare can take up to fifteen minutes to pick the change up.
 
-It does not watch [X](/docs/running/x#when-something-goes-wrong). A post that X turned down, or a sign-in that X would not renew, is on the admin page and in the Worker's logs, and no word of it is sent.
+Of [X](/docs/running/x#when-something-goes-wrong) it watches only the posts. A sign-in that X would not renew, or a read it refused, is on the admin page and in the Worker's logs, and no word of it is sent.
 
 ### On your own machine
 

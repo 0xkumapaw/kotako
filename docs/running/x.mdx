@@ -178,10 +178,13 @@ What people write to Kotako is sent to Anthropic to be checked and judged. Nobod
 The admin page keeps the last thing that went wrong at X, and when: a post X turned down, a read it refused, a sign-in it would not renew. `bun run admin status` prints the same. The Worker's logs have each one.
 
 - **X answers 402** when the credit has run out. Nothing is lost but what Kotako wrote meanwhile, which is told as not sent.
+- **X answers 403** and says the account is locked when it wants whoever runs Kotako to log in. Log in to X as Kotako and do as it asks. The sign-in here is kept, and the next post goes out.
 - **X answers 429** when it has been asked too often. Half a minute between looks is thirty askings in a quarter of an hour, and X allowed an account three hundred when this was written. After any asking that goes wrong, X is left alone for a quarter of an hour.
 - **A post that could not be sent is not tried again.** Kotako is told the phone could not send it, and may write another.
 
-[The watch](/docs/running/watching) does not send word of trouble at X. It tells you when turns stop or the day's money is spent, and a Kotako that cannot post is still a Kotako that is well.
+The page also says how many of the day's posts and answers did not go out, and, while they are failing, how many have failed since the last that went, since when and why. That stays until one goes out or Kotako is signed in again.
+
+[The watch](/docs/running/watching) sends word when two in a row have failed. It does not send word of a read X refused, or of a sign-in it would not renew.
 
 ## On your own machine
 

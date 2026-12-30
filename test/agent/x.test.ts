@@ -5,7 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 import type { CreatureAgent } from "../../src/server/creature-agent.ts";
 import { loadX, saveX } from "../../src/server/db/store.ts";
 import type { AdminPage, XConnect } from "../../src/world/admin.ts";
-import { describeSpan, HOUR, MINUTE, SECOND } from "../../src/world/clock.ts";
+import {
+  isSleepTime,
+  nextWakeAt,
+  describeSpan,
+  HOUR,
+  MINUTE,
+  SECOND,
+} from "../../src/world/clock.ts";
 import { postReadyAt } from "../../src/world/posts.ts";
 import { CREATURE_NAME } from "../../src/world/viewer.ts";
 import {
@@ -44,6 +51,9 @@ const runDown = (sql: SqlStorage, refresh?: string): void => {
     });
   }
 };
+
+/** A time, or the next waking if Kotako is asleep then and takes no turns. */
+const onceUp = (at: number): number => (isSleepTime(at) ? nextWakeAt(at) : at);
 
 /** Each time the app asked X to renew the sign-in. */
 const renewals = (x: ReturnType<typeof pretendX>) =>
@@ -668,13 +678,13 @@ describe("a post of Kotako's own", () => {
         // Each of the next three as soon as the one before allows.
         for (let next = 0; next < 3; next += 1) {
           // oxlint-disable-next-line no-await-in-loop -- one turn after another.
-          await agent.beatAt(postReadyAt(lastPost()));
+          await agent.beatAt(onceUp(postReadyAt(lastPost())));
         }
 
-        const allOut = postReadyAt(lastPost());
+        const allOut = onceUp(postReadyAt(lastPost()));
 
         await agent.beatAt(allOut);
-        await agent.beatAt(allOut + 5 * MINUTE);
+        await agent.beatAt(onceUp(allOut + 5 * MINUTE));
 
         return {
           first: { at: firstAt, tooSoon },

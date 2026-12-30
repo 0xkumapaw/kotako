@@ -1953,6 +1953,22 @@ components:
                 at:
                   type: integer
                   description: The real time it went wrong.
+            failed:
+              type: integer
+              description: How many of today's posts and answers did not go out. A Kotako from before they were counted says nothing of it, nor of `unsent`.
+            unsent:
+              type: [object, "null"]
+              required: [count, since, why]
+              description: The posts and answers that have failed since the last one that went out, or null if none has.
+              properties:
+                count:
+                  type: integer
+                since:
+                  type: integer
+                  description: The real time the first of them was written.
+                why:
+                  type: string
+                  description: Why the latest of them did not go.
         mail:
           type: object
           required:

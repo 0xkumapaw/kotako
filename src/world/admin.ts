@@ -125,6 +125,22 @@ export interface XSeen {
    * in or out.
    */
   trouble: { why: string; at: number } | null;
+  /**
+   * How many of today's posts and answers did not go out. A Kotako from
+   * before they were counted says nothing of it, nor of `unsent`.
+   */
+  failed?: number;
+  /** What has failed at X since the last thing that went out, if anything. */
+  unsent?: Unsent | null;
+}
+
+/** Posts and answers that have failed one after another, up to the latest. */
+export interface Unsent {
+  count: number;
+  /** The real time the first of them was written. */
+  since: number;
+  /** Why the latest of them did not go. */
+  why: string;
 }
 
 /** Kotako's post, as an admin is shown it. */

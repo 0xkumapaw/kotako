@@ -1,9 +1,10 @@
 import { createScheduledController, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { CreatureAgent } from "../../src/server/creature-agent.ts";
-import { loadLoop, saveLoop } from "../../src/server/db/store.ts";
+import { loadLoop, loadX, saveLoop, saveX } from "../../src/server/db/store.ts";
+import { queuePost } from "../../src/server/db/x.ts";
 import worker from "../../src/server/index.ts";
 import type { Mind } from "../../src/server/mind/mind.ts";
 import { trustWords } from "../../src/server/mind/moderation.ts";
@@ -12,6 +13,7 @@ import { FAILURES_TOLD, TEST_LINE, WELL } from "../../src/server/watch.ts";
 import type { AdminPage } from "../../src/world/admin.ts";
 import { HOUR, MINUTE, nextDayAt } from "../../src/world/clock.ts";
 import { CREATURE_NAME } from "../../src/world/viewer.ts";
+import { playing, pretendX, wakeOnX } from "./on-x.ts";
 
 const ORIGIN = "http://kotako.test";
 
@@ -180,6 +182,79 @@ describe("the watch kept over Kotako", () => {
     expect(result.told).toStrictEqual([told, told]);
     expect(lines).toStrictEqual([told, told]);
     expect(result.page?.watch).toStrictEqual({ tells: true, trouble: null });
+  });
+
+  it("sends word when posts to X keep failing, and once when one goes out", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { lines, teller } = listener();
+    const x = pretendX();
+
+    const result = await runInDurableObject(
+      env.CreatureAgent.getByName("unsent"),
+      async (agent: CreatureAgent, state) => {
+        const { sql } = state.storage;
+        await wakeOnX(agent, x, playing());
+        agent.useTeller(teller);
+
+        /** Writes a post and has it sent, to a pretend X that may turn it down. */
+        const post = async (callId: string, refused: boolean) => {
+          queuePost(sql, {
+            answers: null,
+            at: Date.now(),
+            callId,
+            day: agent.readAdmin()?.reef.day ?? 1,
+            realAt: Date.now(),
+            text: `The tide is out, ${callId}.`,
+          });
+
+          if (refused) {
+            x.answerNext(403, { detail: "Your account is locked." });
+          }
+
+          agent.startPost();
+          await agent.whenX();
+          await agent.watch();
+        };
+
+        await post("one", true);
+        const early = [...lines];
+        // One that was held back says nothing of X, either way.
+        agent.pause();
+        await post("held", false);
+        agent.resume();
+        const held = agent.readAdmin()?.x?.unsent;
+        await post("two", true);
+        await post("three", true);
+        // Renewing the sign-in clears the last trouble, and not this.
+        saveX(sql, { ...loadX(sql), trouble: null });
+        const failing = agent.readAdmin();
+        await post("four", false);
+        const well = agent.readAdmin();
+        await post("five", true);
+        await agent.disconnectX();
+
+        return { early, failing, held, out: agent.readAdmin(), well };
+      }
+    );
+
+    warned.mockRestore();
+    const why = "X answered 403: Your account is locked.";
+    const told = `Kotako's last 2 posts did not go out on X. The last one said: ${why}`;
+
+    expect(result).toMatchObject({
+      early: [],
+      held: { count: 1, why },
+      out: { x: { unsent: null } },
+      well: { x: { failed: 4, unsent: null } },
+    });
+    expect(result.failing?.x).toMatchObject({
+      failed: 4,
+      posts: 4,
+      trouble: null,
+      unsent: { count: 3, since: expect.any(Number), why },
+    });
+    expect(result.failing?.watch?.trouble).toContain("last 3 posts");
+    expect(lines).toStrictEqual([told, WELL]);
   });
 
   it("sends word when the day's money is spent", async () => {

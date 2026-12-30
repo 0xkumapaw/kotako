@@ -12,6 +12,7 @@ import {
   describeX,
   describeXDay,
   describeXTrouble,
+  describeXUnsent,
   dollars,
 } from "../../src/client/admin/words.ts";
 import { MENTIONS_ASKED } from "../../src/server/x.ts";
@@ -179,9 +180,11 @@ const reportX = ({ now, x }: AdminPage): string[] => {
   }
 
   const trouble = describeXTrouble(x, now);
+  const unsent = describeXUnsent(x, now);
 
   return [
     `X: ${describeX(x, now)} ${describeXDay(x)}`,
+    ...(unsent === null ? [] : [`Not going out on X: ${unsent}`]),
     ...(trouble === null ? [] : [`Trouble at X: ${trouble}`]),
   ];
 };

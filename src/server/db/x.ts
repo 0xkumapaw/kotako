@@ -1,3 +1,4 @@
+import type { Unsent } from "../../world/admin.ts";
 import type { Spend } from "../mind/mind.ts";
 import type { Dropped, Sent } from "../x.ts";
 import { spendColumns } from "./store.ts";
@@ -423,6 +424,14 @@ export const endPost = (
   );
 };
 
+/** Why a post did not go, when it was held back and never put to X. */
+export const KEPT_BACK = {
+  abed: "Kotako is not signed in to X, or is being kept in bed.",
+  quiet: "The person who wrote is no longer taking answers.",
+} as const;
+
+const INTERRUPTED = "Interrupted by a restart. It may have gone out.";
+
 /**
  * Gives up on any post that was being sent. It is called when the server
  * starts. Such a post may have gone out or may not have, and it is never
@@ -432,13 +441,42 @@ export const abandonPosts = (sql: SqlStorage): void => {
   sql.exec(
     `UPDATE x_posts
      SET status = 'failed',
-         error = 'Interrupted by a restart. It may have gone out.'
-     WHERE status = 'sending'`
+         error = ?
+     WHERE status = 'sending'`,
+    INTERRUPTED
   );
 };
 
 // oxlint-disable-next-line typescript/consistent-type-definitions
 type SentRow = Sent & { id: number };
+
+/**
+ * The posts and answers that have failed since the last one that went out,
+ * of those written since a real time. One that was never put to X, or was
+ * cut short by a restart, says nothing of how X is, and is passed over.
+ */
+export const unsentSince = (sql: SqlStorage, realAt: number): Unsent | null => {
+  const failed = sql
+    .exec<{ since: number; why: string }>(
+      `SELECT real_at AS since, error AS why FROM x_posts
+       WHERE status = 'failed' AND real_at >= ? AND error NOT IN (?, ?, ?)
+         AND id > (SELECT COALESCE(MAX(id), 0) FROM x_posts
+                   WHERE status = 'sent')
+       ORDER BY id`,
+      realAt,
+      KEPT_BACK.abed,
+      KEPT_BACK.quiet,
+      INTERRUPTED
+    )
+    .toArray();
+
+  const [first] = failed;
+  const last = failed.at(-1);
+
+  return first === undefined || last === undefined
+    ? null
+    : { count: failed.length, since: first.since, why: last.why };
+};
 
 /** The posts that are over, sent or not, that Kotako has not been told about. */
 export const untoldPosts = (sql: SqlStorage): SentRow[] =>
@@ -462,6 +500,8 @@ export type Written = {
   posts: number;
   /** Answers. */
   replies: number;
+  /** How many of either did not go out. */
+  failed: number;
   /** The reef's time of the last post of its own, on any day. */
   postedAt: number | null;
 };
@@ -476,8 +516,10 @@ export const writtenOn = (sql: SqlStorage, day: number): Written =>
       `SELECT
          COALESCE(SUM(day = ? AND mention IS NULL), 0) AS posts,
          COALESCE(SUM(day = ? AND mention IS NOT NULL), 0) AS replies,
+         COALESCE(SUM(day = ? AND status = 'failed'), 0) AS failed,
          MAX(CASE WHEN mention IS NULL THEN at END) AS postedAt
        FROM x_posts`,
+      day,
       day,
       day
     )

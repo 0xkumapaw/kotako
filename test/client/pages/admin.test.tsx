@@ -745,6 +745,21 @@ describe("Kotako's name on X, on the admin page", () => {
     expect(hasButton(x, SIGN_IN)).toBeFalsy();
   });
 
+  it("says when what Kotako writes is not going out, and why", async () => {
+    const unsent = {
+      count: 4,
+      since: NOW - 5 * HOUR,
+      why: "X answered 403: Locked.",
+    };
+
+    const reef = islandWith({ ...QUIET, x: { ...IN, unsent } });
+    const x = part(await openOn(reef), "X");
+
+    expect(against(x, "Not going out")).toBe(
+      "The last 4 did not go out, the first of them 5 h ago. X answered 403: Locked."
+    );
+  });
+
   it("signs Kotako out when asked, and then offers the way back in", async () => {
     const reef = islandWith({ ...QUIET, x: IN });
     const within = await openOn(reef);

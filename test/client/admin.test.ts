@@ -14,6 +14,7 @@ import {
   describeX,
   describeXDay,
   describeXTrouble,
+  describeXUnsent,
   dollars,
   returnedFromX,
   share,
@@ -165,6 +166,30 @@ describe("X on the admin page", () => {
 
     expect(describeXTrouble(signedIn, NOW)).toBeNull();
     expect(describeXTrouble(failed, NOW)).toBe("X answered 429. (1 min ago)");
+  });
+
+  it("says what has not gone out since the last thing that did", () => {
+    const why = "X answered 403: Locked.";
+    const since = NOW - 3 * 3_600_000;
+
+    expect(describeXUnsent(signedIn, NOW)).toBeNull();
+    expect(
+      describeXUnsent({ ...signedIn, unsent: { count: 1, since, why } }, NOW)
+    ).toBe("The last one did not go out, 3 h ago. X answered 403: Locked.");
+    expect(
+      describeXUnsent({ ...signedIn, unsent: { count: 9, since, why } }, NOW)
+    ).toBe(
+      "The last 9 did not go out, the first of them 3 h ago. X answered 403: Locked."
+    );
+  });
+
+  it("says how many of the day's did not go out, if any did not", () => {
+    expect(describeXDay({ ...signedIn, failed: 0 })).toBe(
+      describeXDay(signedIn)
+    );
+    expect(describeXDay({ ...signedIn, failed: 3 })).toContain(
+      "answers written. 3 did not go out. 2 waiting"
+    );
   });
 
   it("says what has been written there today, against what may be", () => {

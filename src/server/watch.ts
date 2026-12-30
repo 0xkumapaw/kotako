@@ -1,3 +1,4 @@
+import type { Unsent } from "../world/admin.ts";
 import { MINUTE, describeSpan } from "../world/clock.ts";
 import { clip } from "./text.ts";
 
@@ -12,7 +13,7 @@ import { clip } from "./text.ts";
  */
 
 /** What can be wrong, worst first. */
-export const TROUBLES = ["stalled", "mind", "spent"] as const;
+export const TROUBLES = ["stalled", "mind", "spent", "posts"] as const;
 
 export type Trouble = (typeof TROUBLES)[number];
 
@@ -32,6 +33,8 @@ export interface Vitals {
   spent: boolean;
   /** The most that may be spent in a day, in dollars, if there is a limit. */
   budget: number | null;
+  /** The posts to X that have not gone out since the last that did, if any. */
+  unsent: Unsent | null;
 }
 
 /**
@@ -49,11 +52,19 @@ export const FAILURES_TOLD = 5;
  */
 export const STALLED_MS = 10 * MINUTE;
 
+/**
+ * This many posts to X failing one after another is trouble. One may be X
+ * having a bad minute, and the next is an hour or two behind it. Two mean
+ * that something stands in the way of them all, such as a locked account.
+ */
+export const UNSENT_TOLD = 2;
+
 /** What is wrong with a world, or null if nothing is. The worst comes first. */
 export const troubleOf = ({
   overdueMs,
   failures,
   spent,
+  unsent,
 }: Vitals): Trouble | null => {
   if (overdueMs >= STALLED_MS) {
     return "stalled";
@@ -63,7 +74,11 @@ export const troubleOf = ({
     return "mind";
   }
 
-  return spent ? "spent" : null;
+  if (spent) {
+    return "spent";
+  }
+
+  return unsent !== null && unsent.count >= UNSENT_TOLD ? "posts" : null;
 };
 
 /** The most of a turn's own account of what went wrong that is passed on. */
@@ -78,6 +93,8 @@ const WORDS: Readonly<Record<Trouble, (vitals: Vitals) => string>> = {
 
     return `Kotako's mind has failed ${failures} turns in a row, so Kotako is doing nothing.${said}`;
   },
+  posts: ({ unsent }) =>
+    `Kotako's last ${unsent?.count ?? UNSENT_TOLD} posts did not go out on X. The last one said: ${clip(unsent?.why ?? "nothing", ERROR_MAX_LENGTH)}`,
   spent: ({ budget }) => {
     const money = budget === null ? "money" : `$${budget.toFixed(2)}`;
 

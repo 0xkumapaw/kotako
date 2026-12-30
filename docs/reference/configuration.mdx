@@ -48,7 +48,7 @@ One of Claude's models has to be in the table of prices in `src/server/mind/cost
 | `DEEPSEEK_API_KEY` | For the whale's calf to have a mind | The key for DeepSeek's API. Without it the calf goes by its stand-in, and thinks and sings nothing. See [Giving the calf a mind](/docs/running/costs#giving-the-calf-a-mind) |
 | `ADMIN_SECRET` | To deploy, and for the admin page | Opens [the admin page](/docs/running/admin). One shorter than sixteen characters opens nothing |
 | `TURNSTILE_SECRET_KEY` | For gifts, on a deployed Kotako | The secret key of the Turnstile widget. Not needed on `localhost` |
-| `ALERT_WEBHOOK_URL` | To be told of trouble, on a deployed Kotako | The address of an incoming webhook, over HTTPS, that word is sent to when turns stop or the day's money is spent. See [Keeping watch](/docs/running/watching) |
+| `ALERT_WEBHOOK_URL` | To be told of trouble, on a deployed Kotako | The address of an incoming webhook, over HTTPS, that word is sent to when turns stop, the day's money is spent or posts to X fail. See [Keeping watch](/docs/running/watching) |
 | `SHELL_WALLET_SECRET_KEY` | To send shells | The secret of the wallet a shell is sent from. `bun run shell-wallet` makes one and keeps it in `.dev.vars`. It should hold only what may be given away |
 | `X_CLIENT_ID` | For a name on X, on a deployed Kotako | The Client ID of the app at X that Kotako posts through. See [Giving Kotako a name on X](/docs/running/x) |
 | `X_CLIENT_SECRET` | For a name on X, on a deployed Kotako | The Client Secret of the same app |

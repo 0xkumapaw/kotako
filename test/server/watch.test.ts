@@ -4,6 +4,7 @@ import type { Vitals } from "../../src/server/watch.ts";
 import {
   FAILURES_TOLD,
   STALLED_MS,
+  UNSENT_TOLD,
   describeTrouble,
   isTrouble,
   lookIn,
@@ -12,6 +13,7 @@ import {
   tellerFor,
   troubleOf,
 } from "../../src/server/watch.ts";
+import type { Unsent } from "../../src/world/admin.ts";
 import { MINUTE } from "../../src/world/clock.ts";
 
 /** A world with nothing wrong with it, but for what is given. */
@@ -21,7 +23,15 @@ const vitals = (part: Partial<Vitals> = {}): Vitals => ({
   failures: 0,
   overdueMs: 0,
   spent: false,
+  unsent: null,
   ...part,
+});
+
+/** So many posts to X that did not go out, one after another. */
+const unsent = (count: number, why = "X answered 403."): Unsent => ({
+  count,
+  since: 0,
+  why,
 });
 
 describe("what the watch makes of a world", () => {
@@ -30,7 +40,8 @@ describe("what the watch makes of a world", () => {
       troubleOf(vitals()),
       troubleOf(vitals({ failures: FAILURES_TOLD - 1 })),
       troubleOf(vitals({ overdueMs: STALLED_MS - 1 })),
-    ]).toStrictEqual([null, null, null]);
+      troubleOf(vitals({ unsent: unsent(UNSENT_TOLD - 1) })),
+    ]).toStrictEqual([null, null, null, null]);
   });
 
   it("is each trouble there is, at the point it becomes one", () => {
@@ -38,7 +49,8 @@ describe("what the watch makes of a world", () => {
       troubleOf(vitals({ failures: FAILURES_TOLD })),
       troubleOf(vitals({ spent: true })),
       troubleOf(vitals({ overdueMs: STALLED_MS })),
-    ]).toStrictEqual(["mind", "spent", "stalled"]);
+      troubleOf(vitals({ unsent: unsent(UNSENT_TOLD) })),
+    ]).toStrictEqual(["mind", "spent", "stalled", "posts"]);
   });
 
   it("is the worst of them, when there is more than one", () => {
@@ -47,17 +59,19 @@ describe("what the watch makes of a world", () => {
     expect([
       troubleOf(vitals(failing)),
       troubleOf(vitals({ ...failing, overdueMs: STALLED_MS })),
-    ]).toStrictEqual(["mind", "stalled"]);
+      troubleOf(vitals({ spent: true, unsent: unsent(UNSENT_TOLD) })),
+    ]).toStrictEqual(["mind", "stalled", "spent"]);
   });
 
   it("knows a trouble by its name, as it is kept", () => {
     expect([
       isTrouble("mind"),
+      isTrouble("posts"),
       isTrouble("spent"),
       isTrouble("stalled"),
       isTrouble("well"),
       isTrouble(""),
-    ]).toStrictEqual([true, true, true, false, false]);
+    ]).toStrictEqual([true, true, true, true, false, false]);
   });
 });
 
@@ -94,6 +108,12 @@ describe("what the watch says is wrong", () => {
       "Kotako has spent the day's $10.00, and stays in bed until the first waking after the spending day ends, at midnight UTC.",
       "Kotako has spent the day's $2.50, and stays in bed until the first waking after the spending day ends, at midnight UTC.",
     ]);
+  });
+
+  it("is how many posts did not go out, and what the last of them said", () => {
+    expect(describeTrouble("posts", vitals({ unsent: unsent(4) }))).toBe(
+      "Kotako's last 4 posts did not go out on X. The last one said: X answered 403."
+    );
   });
 
   it("is how long the heartbeat has been stopped", () => {
